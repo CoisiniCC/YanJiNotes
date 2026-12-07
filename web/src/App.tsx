@@ -49,7 +49,7 @@ export default function App() {
   const [noteId, setNoteId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [kindFilter, setKindFilter] = useState<'all' | NoteKind>('all')
-  const [mode, setMode] = useState<ViewMode>('split')
+  const [mode, setMode] = useState<ViewMode>('preview')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [listOpen, setListOpen] = useState(true)
 
@@ -153,7 +153,7 @@ export default function App() {
       ),
     }))
     setNoteId(note.id)
-    setMode(kind === 'problem' ? 'edit' : 'split')
+    setMode('edit')
   }
 
   const patchNote = (patch: Partial<Note>) => {
@@ -409,19 +409,25 @@ export default function App() {
 
             <div className={`editor-body mode-${mode}`}>
               {(mode === 'edit' || mode === 'split') && (
-                <textarea
-                  className="md-input"
-                  value={activeNote.content}
-                  onChange={(e) => patchNote({ content: e.target.value })}
-                  placeholder="支持 Markdown。问题记录可写清现象、环境、排查与结论。"
-                  spellCheck={false}
-                />
+                <div className="pane">
+                  {mode === 'split' && <div className="pane-label">编辑（Markdown 原文）</div>}
+                  <textarea
+                    className="md-input"
+                    value={activeNote.content}
+                    onChange={(e) => patchNote({ content: e.target.value })}
+                    placeholder="支持 Markdown。问题记录可写清现象、环境、排查与结论。"
+                    spellCheck={false}
+                  />
+                </div>
               )}
               {(mode === 'preview' || mode === 'split') && (
-                <div className="markdown preview-pane">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {activeNote.content || '_暂无内容_'}
-                  </ReactMarkdown>
+                <div className="pane">
+                  {mode === 'split' && <div className="pane-label">预览（渲染结果）</div>}
+                  <div className="markdown preview-pane">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {activeNote.content || '_暂无内容_'}
+                    </ReactMarkdown>
+                  </div>
                 </div>
               )}
             </div>
