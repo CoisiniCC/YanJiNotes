@@ -1,0 +1,33 @@
+{
+  "name": "@local/github-ship-mcp",
+  "version": "1.0.0",
+  "description": "MCP server that creates GitHub repositories and pushes local directories using GH_TOKEN",
+  "type": "module",
+  "bin": {
+    "github-ship-mcp": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "mcp",
+    "github",
+    "cursor",
+    "cloud-agent"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.1",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

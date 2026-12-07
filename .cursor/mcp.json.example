@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "github-ship": {
+      "command": "npx",
+      "args": [
+        "tsx",
+        "mcp/github-ship/src/index.ts"
+      ],
+      "env": {
+        "GH_TOKEN": ""
+      }
+    }
+  }
+}

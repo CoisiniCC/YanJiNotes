@@ -94,6 +94,16 @@ npm run dev
 
 默认地址：`http://127.0.0.1:3847`
 
+## GitHub Ship MCP
+
+`mcp/github-ship` 是一个 Cursor MCP，封装了本项目实践过的流程：
+
+- 用 `GH_TOKEN`（classic PAT，`repo` 权限）新建 GitHub 仓库
+- 把本地目录推上去
+
+详见：[mcp/github-ship/README.md](mcp/github-ship/README.md)  
+配置示例：[.cursor/mcp.json.example](.cursor/mcp.json.example)
+
 ## 仓库说明
 
 正文是 Markdown 学习材料；`web/` 用于在线阅读。你读完后，可直接对照 OpenCV：
