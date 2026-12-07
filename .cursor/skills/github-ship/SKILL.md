@@ -19,6 +19,11 @@ cd mcp/github-ship
 npm install
 ```
 
+On Windows you can also run `mcp/github-ship/scripts/setup-windows.bat`.
+
+Enable in Cursor Desktop: **Customize → MCPs → enable `github-ship`**.  
+Cloud Agents cannot remotely toggle that switch. See `docs/启用-github-ship-MCP.md`.
+
 ## Operations
 
 Prefer calling the MCP tools when present:
