@@ -12,9 +12,10 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "dist:win": "npm run build && electron-builder --win nsis portable zip",
-    "dist:win:zip": "npm run build && electron-builder --win zip",
-    "dist:win:dir": "npm run build && electron-builder --win dir"
+    "clean:release": "node scripts/clean-release.mjs",
+    "dist:win": "npm run clean:release && npm run build && electron-builder --win nsis portable zip",
+    "dist:win:zip": "npm run clean:release && npm run build && electron-builder --win zip",
+    "dist:win:dir": "npm run clean:release && npm run build && electron-builder --win dir"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -42,7 +43,8 @@
     "productName": "研迹",
     "copyright": "Copyright © CoisiniCC",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
@@ -69,10 +71,15 @@
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "研迹",
+      "uninstallDisplayName": "研迹",
+      "deleteAppDataOnUninstall": false,
+      "include": "installer.nsh",
       "installerLanguages": [
         "zh_CN",
         "en_US"

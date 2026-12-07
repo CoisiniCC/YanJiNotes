@@ -31,8 +31,12 @@ npm run dist:win
 
 输出在 `web/release/`：
 
-- `研迹-*.exe`：安装包
+- `研迹-*.exe`：NSIS 安装包  
+  - 安装开始会先静默卸载旧版本并清理旧目录，避免残留冗余  
+  - 安装目录内提供 `uninstall.exe`（同时保留默认卸载程序）
 - `研迹-*-win-x64.zip`：免安装版
+
+`npm run dist:win` 每次都会先清空 `web/release`，再重新生成，避免旧安装包堆叠。
 
 ## 使用建议
 
