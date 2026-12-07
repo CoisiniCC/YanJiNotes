@@ -3,12 +3,10 @@
     "github-ship": {
       "command": "npx",
       "args": [
+        "-y",
         "tsx",
         "mcp/github-ship/src/index.ts"
-      ],
-      "env": {
-        "GH_TOKEN": ""
-      }
+      ]
     }
   }
 }
