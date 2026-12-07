@@ -1,207 +1,432 @@
 import { useEffect, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import rehypeSlug from 'rehype-slug'
-import { DOCS, type DocMeta } from './content'
+import { buildSeedDatabase } from './seed'
+import { createId, loadDatabase, nowIso, saveDatabase } from './storage'
+import { KIND_LABEL, type Note, type NoteKind, type Notebook, type NotesDatabase } from './types'
 import './index.css'
 
-function resolveDocFromHref(href: string | undefined): DocMeta | null {
-  if (!href) return null
-  const cleaned = href.split('#')[0].split('?')[0]
-  const filename = cleaned.split('/').pop() ?? ''
-  if (!filename.endsWith('.md')) return null
-
-  const aliases: Record<string, string> = {
-    'README.md': '00-总览.md',
-  }
-  const target = aliases[filename] ?? filename
-  return DOCS.find((doc) => doc.file === target) ?? null
-}
+type ViewMode = 'edit' | 'preview' | 'split'
 
 function BrandMark() {
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true">
       <rect width="64" height="64" rx="14" fill="#071B19" />
       <path
-        d="M14 40 L32 16 L50 40"
+        d="M18 40c8-18 20-24 28-24"
         stroke="#E8F2A0"
         strokeWidth="4"
         strokeLinecap="round"
-        strokeLinejoin="round"
+        fill="none"
       />
-      <circle cx="32" cy="42" r="6" fill="#3DB8A0" />
-      <circle cx="32" cy="42" r="2.5" fill="#071B19" />
+      <circle cx="22" cy="42" r="5" fill="#3DB8A0" />
+      <circle cx="40" cy="28" r="4" fill="#E8F2A0" />
     </svg>
   )
 }
 
-export default function App() {
-  const [activeId, setActiveId] = useState(DOCS[0].id)
-  const [markdown, setMarkdown] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [navOpen, setNavOpen] = useState(false)
+function emptyNote(notebookId: string, kind: NoteKind = 'general'): Note {
+  const stamp = nowIso()
+  return {
+    id: createId('note'),
+    notebookId,
+    title: kind === 'problem' ? '新的问题记录' : '未命名笔记',
+    content:
+      kind === 'problem'
+        ? '## 现象\n\n\n## 环境\n\n\n## 排查过程\n\n\n## 结论\n\n'
+        : '',
+    kind,
+    tags: kind === 'problem' ? ['问题'] : [],
+    createdAt: stamp,
+    updatedAt: stamp,
+  }
+}
 
-  const activeDoc = useMemo(
-    () => DOCS.find((doc) => doc.id === activeId) ?? DOCS[0],
-    [activeId],
-  )
-  const activeIndex = DOCS.findIndex((doc) => doc.id === activeDoc.id)
+export default function App() {
+  const [db, setDb] = useState<NotesDatabase | null>(null)
+  const [bootError, setBootError] = useState<string | null>(null)
+  const [notebookId, setNotebookId] = useState<string | null>(null)
+  const [noteId, setNoteId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [kindFilter, setKindFilter] = useState<'all' | NoteKind>('all')
+  const [mode, setMode] = useState<ViewMode>('split')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [listOpen, setListOpen] = useState(true)
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setError(null)
+    const existing = loadDatabase()
+    if (existing) {
+      setDb(existing)
+      setNotebookId(existing.notebooks[0]?.id ?? null)
+      const firstNote = existing.notes.find((n) => n.notebookId === existing.notebooks[0]?.id)
+      setNoteId(firstNote?.id ?? null)
+      return
+    }
 
-    fetch(`/content/${encodeURIComponent(activeDoc.file)}`)
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`无法加载 ${activeDoc.file}`)
-        }
-        return response.text()
+    buildSeedDatabase()
+      .then((seed) => {
+        if (cancelled) return
+        saveDatabase(seed)
+        setDb(seed)
+        setNotebookId(seed.notebooks[0]?.id ?? null)
+        setNoteId(seed.notes[0]?.id ?? null)
       })
-      .then((text) => {
+      .catch((error: unknown) => {
         if (!cancelled) {
-          setMarkdown(text)
-          setLoading(false)
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : '加载失败')
-          setLoading(false)
+          setBootError(error instanceof Error ? error.message : '初始化失败')
         }
       })
 
     return () => {
       cancelled = true
     }
-  }, [activeDoc])
+  }, [])
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }, [activeDoc.id])
+    if (db) saveDatabase(db)
+  }, [db])
 
-  const openDoc = (id: string) => {
-    setActiveId(id)
-    setNavOpen(false)
+  const notebooks = db?.notebooks ?? []
+  const activeNotebook = notebooks.find((n) => n.id === notebookId) ?? null
+
+  const visibleNotes = useMemo(() => {
+    if (!db || !notebookId) return []
+    const q = query.trim().toLowerCase()
+    return db.notes
+      .filter((note) => note.notebookId === notebookId)
+      .filter((note) => (kindFilter === 'all' ? true : note.kind === kindFilter))
+      .filter((note) => {
+        if (!q) return true
+        return (
+          note.title.toLowerCase().includes(q) ||
+          note.content.toLowerCase().includes(q) ||
+          note.tags.some((tag) => tag.toLowerCase().includes(q))
+        )
+      })
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }, [db, notebookId, query, kindFilter])
+
+  const activeNote = db?.notes.find((n) => n.id === noteId) ?? null
+
+  const updateDb = (updater: (prev: NotesDatabase) => NotesDatabase) => {
+    setDb((prev) => (prev ? updater(prev) : prev))
+  }
+
+  const selectNotebook = (id: string) => {
+    setNotebookId(id)
+    setSidebarOpen(false)
+    if (!db) return
+    const first = db.notes
+      .filter((n) => n.notebookId === id)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    setNoteId(first?.id ?? null)
+  }
+
+  const createNotebook = () => {
+    const title = window.prompt('新笔记本名称', '新主题')
+    if (!title?.trim() || !db) return
+    const stamp = nowIso()
+    const notebook: Notebook = {
+      id: createId('nb'),
+      title: title.trim(),
+      description: '自定义主题笔记本',
+      createdAt: stamp,
+      updatedAt: stamp,
+    }
+    updateDb((prev) => ({
+      ...prev,
+      notebooks: [notebook, ...prev.notebooks],
+    }))
+    setNotebookId(notebook.id)
+    setNoteId(null)
+  }
+
+  const createNote = (kind: NoteKind) => {
+    if (!notebookId) return
+    const note = emptyNote(notebookId, kind)
+    updateDb((prev) => ({
+      ...prev,
+      notes: [note, ...prev.notes],
+      notebooks: prev.notebooks.map((nb) =>
+        nb.id === notebookId ? { ...nb, updatedAt: note.updatedAt } : nb,
+      ),
+    }))
+    setNoteId(note.id)
+    setMode(kind === 'problem' ? 'edit' : 'split')
+  }
+
+  const patchNote = (patch: Partial<Note>) => {
+    if (!activeNote) return
+    const updatedAt = nowIso()
+    updateDb((prev) => ({
+      ...prev,
+      notes: prev.notes.map((note) =>
+        note.id === activeNote.id ? { ...note, ...patch, updatedAt } : note,
+      ),
+      notebooks: prev.notebooks.map((nb) =>
+        nb.id === activeNote.notebookId ? { ...nb, updatedAt } : nb,
+      ),
+    }))
+  }
+
+  const deleteNote = () => {
+    if (!activeNote) return
+    if (!window.confirm(`删除笔记「${activeNote.title}」？`)) return
+    const currentId = activeNote.id
+    const currentNotebook = activeNote.notebookId
+    updateDb((prev) => ({
+      ...prev,
+      notes: prev.notes.filter((note) => note.id !== currentId),
+    }))
+    const next = (db?.notes ?? [])
+      .filter((note) => note.notebookId === currentNotebook && note.id !== currentId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    setNoteId(next?.id ?? null)
+  }
+
+  const exportActiveNote = () => {
+    if (!activeNote) return
+    const blob = new Blob([`# ${activeNote.title}\n\n${activeNote.content}`], {
+      type: 'text/markdown;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${activeNote.title || 'note'}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  if (bootError) {
+    return (
+      <div className="boot-screen">
+        <h1>研迹</h1>
+        <p className="error">{bootError}</p>
+      </div>
+    )
+  }
+
+  if (!db) {
+    return (
+      <div className="boot-screen">
+        <BrandMark />
+        <h1>研迹</h1>
+        <p>正在准备你的笔记本…</p>
+      </div>
+    )
   }
 
   return (
     <div className="app-shell">
-      <div
-        className={`backdrop${navOpen ? ' show' : ''}`}
-        onClick={() => setNavOpen(false)}
-      />
-
-      <aside className={`sidebar${navOpen ? ' open' : ''}`}>
+      <aside className={`sidebar${sidebarOpen ? ' open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">
             <BrandMark />
-            <p className="brand-kicker">Hand-Eye Notes</p>
+            <div>
+              <p className="brand-kicker">Study & Project Notes</p>
+              <h1>研迹</h1>
+            </div>
           </div>
-          <h1>手眼标定</h1>
-          <p>面向初学者的机器人手眼标定笔记：构型、相机类型与 ArUco 选型。</p>
+          <p className="brand-copy">学习笔记、项目问题、主题资料，都收在本地笔记本里。</p>
         </div>
 
+        <div className="sidebar-actions">
+          <button type="button" className="primary-btn" onClick={createNotebook}>
+            新建笔记本
+          </button>
+        </div>
+
+        <div className="section-label">笔记本</div>
         <ul className="nav-list">
-          {DOCS.map((doc, index) => (
-            <li key={doc.id}>
-              <button
-                type="button"
-                className={`nav-item${doc.id === activeDoc.id ? ' active' : ''}`}
-                onClick={() => openDoc(doc.id)}
-              >
-                <span className="nav-index">{String(index + 1).padStart(2, '0')}</span>
-                <span className="nav-title">{doc.title}</span>
-                <span className="nav-subtitle">{doc.subtitle}</span>
-              </button>
-            </li>
-          ))}
+          {notebooks.map((nb) => {
+            const count = db.notes.filter((n) => n.notebookId === nb.id).length
+            return (
+              <li key={nb.id}>
+                <button
+                  type="button"
+                  className={`nav-item${nb.id === notebookId ? ' active' : ''}`}
+                  onClick={() => selectNotebook(nb.id)}
+                >
+                  <span className="nav-title">{nb.title}</span>
+                  <span className="nav-subtitle">
+                    {count} 篇 · {nb.description}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       </aside>
 
-      <main className="main">
-        <div className="topbar">
-          <button
-            type="button"
-            className="menu-btn"
-            onClick={() => setNavOpen((open) => !open)}
-          >
-            目录
+      <div
+        className={`backdrop${sidebarOpen ? ' show' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+      />
+
+      <section className={`note-list-panel${listOpen ? '' : ' collapsed'}`}>
+        <div className="panel-header">
+          <button type="button" className="ghost-btn mobile-only" onClick={() => setSidebarOpen(true)}>
+            本子
           </button>
-          <div className="progress-chip">
-            {activeIndex + 1} / {DOCS.length}
+          <div>
+            <p className="eyebrow">{activeNotebook?.title ?? '未选择'}</p>
+            <h2>笔记列表</h2>
           </div>
+          <button type="button" className="ghost-btn" onClick={() => setListOpen((v) => !v)}>
+            {listOpen ? '收起' : '展开'}
+          </button>
         </div>
 
-        <article className="article-card">
-          <header className="article-header">
-            <p className="eyebrow">第 {activeIndex + 1} 篇</p>
-            <h2>{activeDoc.title}</h2>
-            <p>{activeDoc.subtitle}</p>
-          </header>
-
-          {loading && <div className="state-block">正在加载文档…</div>}
-          {error && <div className="state-block error">{error}</div>}
-
-          {!loading && !error && (
-            <div className="markdown">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                rehypePlugins={[rehypeSlug]}
-                components={{
-                  a: ({ href, children, ...props }) => {
-                    const linkedDoc = resolveDocFromHref(href)
-                    if (linkedDoc) {
-                      return (
-                        <a
-                          href={`#${linkedDoc.id}`}
-                          onClick={(event) => {
-                            event.preventDefault()
-                            openDoc(linkedDoc.id)
-                          }}
-                          {...props}
-                        >
-                          {children}
-                        </a>
-                      )
-                    }
-                    return (
-                      <a href={href} target="_blank" rel="noreferrer" {...props}>
-                        {children}
-                      </a>
-                    )
-                  },
-                }}
-              >
-                {markdown}
-              </ReactMarkdown>
+        {listOpen && (
+          <>
+            <div className="filters">
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜索标题 / 正文 / 标签"
+              />
+              <div className="chip-row">
+                {(['all', 'learning', 'problem', 'general'] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`chip${kindFilter === key ? ' active' : ''}`}
+                    onClick={() => setKindFilter(key)}
+                  >
+                    {key === 'all' ? '全部' : KIND_LABEL[key]}
+                  </button>
+                ))}
+              </div>
+              <div className="chip-row">
+                <button type="button" className="soft-btn" onClick={() => createNote('learning')}>
+                  + 学习笔记
+                </button>
+                <button type="button" className="soft-btn" onClick={() => createNote('problem')}>
+                  + 问题记录
+                </button>
+                <button type="button" className="soft-btn" onClick={() => createNote('general')}>
+                  + 随记
+                </button>
+              </div>
             </div>
-          )}
-        </article>
 
-        <div className="pager">
-          <button
-            type="button"
-            disabled={activeIndex <= 0}
-            onClick={() => openDoc(DOCS[activeIndex - 1].id)}
-          >
-            <span className="label">上一篇</span>
-            {activeIndex > 0 ? DOCS[activeIndex - 1].title : '已经是第一篇'}
-          </button>
-          <button
-            type="button"
-            className="next"
-            disabled={activeIndex >= DOCS.length - 1}
-            onClick={() => openDoc(DOCS[activeIndex + 1].id)}
-          >
-            <span className="label">下一篇</span>
-            {activeIndex < DOCS.length - 1
-              ? DOCS[activeIndex + 1].title
-              : '已经是最后一篇'}
-          </button>
-        </div>
+            <ul className="note-list">
+              {visibleNotes.length === 0 && (
+                <li className="empty-hint">这个本子还没有匹配的笔记，先新建一篇吧。</li>
+              )}
+              {visibleNotes.map((note) => (
+                <li key={note.id}>
+                  <button
+                    type="button"
+                    className={`note-item${note.id === noteId ? ' active' : ''}`}
+                    onClick={() => setNoteId(note.id)}
+                  >
+                    <span className={`kind-pill kind-${note.kind}`}>{KIND_LABEL[note.kind]}</span>
+                    <span className="note-item-title">{note.title || '未命名笔记'}</span>
+                    <span className="note-item-meta">
+                      {new Date(note.updatedAt).toLocaleString('zh-CN', {
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+
+      <main className="editor-panel">
+        {!activeNote ? (
+          <div className="empty-editor">
+            <h2>从一篇笔记开始</h2>
+            <p>把手眼标定、其他学习主题，以及项目里踩过的坑都记进来。</p>
+            <div className="chip-row">
+              <button type="button" className="primary-btn" onClick={() => createNote('learning')}>
+                写学习笔记
+              </button>
+              <button type="button" className="soft-btn" onClick={() => createNote('problem')}>
+                记一个问题
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="editor-toolbar">
+              <div className="toolbar-left">
+                <select
+                  value={activeNote.kind}
+                  onChange={(e) => patchNote({ kind: e.target.value as NoteKind })}
+                >
+                  <option value="learning">学习</option>
+                  <option value="problem">问题</option>
+                  <option value="general">随记</option>
+                </select>
+                <input
+                  className="tags-input"
+                  value={activeNote.tags.join(', ')}
+                  onChange={(e) =>
+                    patchNote({
+                      tags: e.target.value
+                        .split(',')
+                        .map((tag) => tag.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                  placeholder="标签，用逗号分隔"
+                />
+              </div>
+              <div className="toolbar-right">
+                {(['edit', 'split', 'preview'] as ViewMode[]).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`chip${mode === item ? ' active' : ''}`}
+                    onClick={() => setMode(item)}
+                  >
+                    {item === 'edit' ? '编辑' : item === 'split' ? '分栏' : '预览'}
+                  </button>
+                ))}
+                <button type="button" className="ghost-btn" onClick={exportActiveNote}>
+                  导出
+                </button>
+                <button type="button" className="danger-btn" onClick={deleteNote}>
+                  删除
+                </button>
+              </div>
+            </div>
+
+            <input
+              className="title-input"
+              value={activeNote.title}
+              onChange={(e) => patchNote({ title: e.target.value })}
+              placeholder="笔记标题"
+            />
+
+            <div className={`editor-body mode-${mode}`}>
+              {(mode === 'edit' || mode === 'split') && (
+                <textarea
+                  className="md-input"
+                  value={activeNote.content}
+                  onChange={(e) => patchNote({ content: e.target.value })}
+                  placeholder="支持 Markdown。问题记录可写清现象、环境、排查与结论。"
+                  spellCheck={false}
+                />
+              )}
+              {(mode === 'preview' || mode === 'split') && (
+                <div className="markdown preview-pane">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {activeNote.content || '_暂无内容_'}
+                  </ReactMarkdown>
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </main>
     </div>
   )

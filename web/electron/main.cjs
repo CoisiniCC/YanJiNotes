@@ -9,7 +9,7 @@ function createWindow() {
     height: 840,
     minWidth: 960,
     minHeight: 640,
-    title: '手眼标定笔记',
+    title: '研迹',
     backgroundColor: '#071b19',
     autoHideMenuBar: true,
     webPreferences: {
