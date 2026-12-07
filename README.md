@@ -94,6 +94,20 @@ npm run dev
 
 默认地址：`http://127.0.0.1:3847`
 
+### Windows 桌面版（离线，不必再发网页）
+
+在 Windows 上打包：
+
+```bat
+cd web
+npm install
+npm run dist:win
+```
+
+- 安装包：`web\release\手眼标定笔记-*.exe`
+- 免安装 zip：`web\release\手眼标定笔记-*-win-x64.zip`（解压后双击 `手眼标定笔记.exe`）
+
+详见 [web/README.md](web/README.md)。
 ## GitHub Ship MCP
 
 `mcp/github-ship` 是一个 Cursor MCP，封装了本项目实践过的流程：
