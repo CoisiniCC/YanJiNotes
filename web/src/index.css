@@ -14,6 +14,7 @@
   --font-body: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
   --sidebar: 280px;
   --list: 300px;
+  --rail: 52px;
 }
 
 * {
@@ -47,6 +48,19 @@ select {
   display: grid;
   grid-template-columns: var(--sidebar) var(--list) minmax(0, 1fr);
   min-height: 100vh;
+  transition: grid-template-columns 180ms ease;
+}
+
+.app-shell.notebooks-collapsed {
+  grid-template-columns: var(--rail) var(--list) minmax(0, 1fr);
+}
+
+.app-shell.list-collapsed {
+  grid-template-columns: var(--sidebar) var(--rail) minmax(0, 1fr);
+}
+
+.app-shell.notebooks-collapsed.list-collapsed {
+  grid-template-columns: var(--rail) var(--rail) minmax(0, 1fr);
 }
 
 .boot-screen {
@@ -124,6 +138,89 @@ select {
 
 .sidebar-actions {
   margin: 1rem 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.sidebar.collapsed {
+  padding: 0.7rem 0.35rem;
+  overflow: hidden;
+}
+
+.collapse-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  min-height: 100vh;
+  padding: 0.55rem 0.2rem;
+}
+
+.collapse-rail.light {
+  background: linear-gradient(180deg, rgba(251, 248, 241, 0.98), rgba(243, 239, 228, 0.96));
+  color: var(--text);
+}
+
+.rail-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.55rem 0.2rem;
+  border: 1px solid rgba(232, 242, 160, 0.22);
+  border-radius: 12px;
+  background: rgba(232, 242, 160, 0.1);
+  color: inherit;
+  cursor: pointer;
+}
+
+.collapse-rail.light .rail-btn {
+  border-color: rgba(24, 51, 47, 0.14);
+  background: rgba(11, 46, 42, 0.06);
+}
+
+.rail-btn:hover {
+  background: rgba(232, 242, 160, 0.18);
+}
+
+.collapse-rail.light .rail-btn:hover {
+  background: rgba(11, 46, 42, 0.1);
+}
+
+.rail-icon {
+  display: grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 9px;
+  background: rgba(232, 242, 160, 0.22);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.collapse-rail.light .rail-icon {
+  background: rgba(61, 184, 160, 0.18);
+  color: #155f54;
+}
+
+.rail-text {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.12em;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.desktop-collapse-btn {
+  width: 100%;
+}
+
+.desktop-only {
+  display: inline-flex;
+}
+
+.reopen-row {
+  width: 100%;
 }
 
 .section-label {
@@ -248,10 +345,12 @@ select {
   display: flex;
   flex-direction: column;
   max-height: 100vh;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .note-list-panel.collapsed {
-  width: 72px;
+  padding: 0;
 }
 
 .panel-header {
@@ -497,22 +596,37 @@ select {
 }
 
 @media (max-width: 1100px) {
-  .app-shell {
+  .app-shell,
+  .app-shell.notebooks-collapsed,
+  .app-shell.list-collapsed,
+  .app-shell.notebooks-collapsed.list-collapsed {
     grid-template-columns: var(--list) minmax(0, 1fr);
   }
 
-  .sidebar {
+  .app-shell.list-collapsed {
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+  }
+
+  .sidebar,
+  .sidebar.collapsed {
     position: fixed;
     left: 0;
     top: 0;
     z-index: 20;
     width: min(86vw, 320px);
+    padding: 1.2rem 1rem;
     transform: translateX(-105%);
     transition: transform 220ms ease;
   }
 
-  .sidebar.open {
+  .sidebar.open,
+  .sidebar.collapsed.open {
     transform: translateX(0);
+  }
+
+  .desktop-collapse-btn,
+  .desktop-only {
+    display: none;
   }
 
   .backdrop {
@@ -537,7 +651,10 @@ select {
 }
 
 @media (max-width: 820px) {
-  .app-shell {
+  .app-shell,
+  .app-shell.notebooks-collapsed,
+  .app-shell.list-collapsed,
+  .app-shell.notebooks-collapsed.list-collapsed {
     grid-template-columns: 1fr;
   }
 
@@ -545,6 +662,29 @@ select {
     max-height: none;
     border-right: none;
     border-bottom: 1px solid rgba(24, 51, 47, 0.1);
+  }
+
+  .note-list-panel.collapsed {
+    max-height: none;
+    min-height: 64px;
+  }
+
+  .note-list-panel.collapsed .collapse-rail {
+    min-height: 64px;
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 0.55rem 0.75rem;
+  }
+
+  .note-list-panel.collapsed .rail-btn {
+    flex-direction: row;
+    width: auto;
+    padding: 0.45rem 0.7rem;
+  }
+
+  .note-list-panel.collapsed .rail-text {
+    writing-mode: horizontal-tb;
+    letter-spacing: 0.02em;
   }
 
   .editor-panel {

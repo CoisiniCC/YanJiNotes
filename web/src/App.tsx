@@ -50,8 +50,9 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [kindFilter, setKindFilter] = useState<'all' | NoteKind>('all')
   const [mode, setMode] = useState<ViewMode>('preview')
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [notebooksOpen, setNotebooksOpen] = useState(true)
   const [listOpen, setListOpen] = useState(true)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -115,7 +116,7 @@ export default function App() {
 
   const selectNotebook = (id: string) => {
     setNotebookId(id)
-    setSidebarOpen(false)
+    setMobileNavOpen(false)
     if (!db) return
     const first = db.notes
       .filter((n) => n.notebookId === id)
@@ -217,69 +218,112 @@ export default function App() {
     )
   }
 
+  const shellClass = [
+    'app-shell',
+    notebooksOpen ? '' : 'notebooks-collapsed',
+    listOpen ? '' : 'list-collapsed',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <div className="app-shell">
-      <aside className={`sidebar${sidebarOpen ? ' open' : ''}`}>
-        <div className="brand">
-          <div className="brand-mark">
-            <BrandMark />
-            <div>
-              <p className="brand-kicker">Study & Project Notes</p>
-              <h1>研迹</h1>
+    <div className={shellClass}>
+      <aside className={`sidebar${mobileNavOpen ? ' open' : ''}${notebooksOpen ? '' : ' collapsed'}`}>
+        {notebooksOpen ? (
+          <>
+            <div className="brand">
+              <div className="brand-mark">
+                <BrandMark />
+                <div>
+                  <p className="brand-kicker">Study & Project Notes</p>
+                  <h1>研迹</h1>
+                </div>
+              </div>
+              <p className="brand-copy">学习笔记、项目问题、主题资料，都收在本地笔记本里。</p>
             </div>
+
+            <div className="sidebar-actions">
+              <button type="button" className="primary-btn" onClick={createNotebook}>
+                新建笔记本
+              </button>
+              <button
+                type="button"
+                className="ghost-btn desktop-collapse-btn"
+                onClick={() => setNotebooksOpen(false)}
+              >
+                收起本子
+              </button>
+            </div>
+
+            <div className="section-label">笔记本</div>
+            <ul className="nav-list">
+              {notebooks.map((nb) => {
+                const count = db.notes.filter((n) => n.notebookId === nb.id).length
+                return (
+                  <li key={nb.id}>
+                    <button
+                      type="button"
+                      className={`nav-item${nb.id === notebookId ? ' active' : ''}`}
+                      onClick={() => {
+                        selectNotebook(nb.id)
+                        setMobileNavOpen(false)
+                      }}
+                    >
+                      <span className="nav-title">{nb.title}</span>
+                      <span className="nav-subtitle">
+                        {count} 篇 · {nb.description}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        ) : (
+          <div className="collapse-rail" aria-label="笔记本栏已收起">
+            <button
+              type="button"
+              className="rail-btn"
+              title="展开笔记本"
+              onClick={() => setNotebooksOpen(true)}
+            >
+              <span className="rail-icon" aria-hidden="true">
+                本
+              </span>
+              <span className="rail-text">展开本子</span>
+            </button>
           </div>
-          <p className="brand-copy">学习笔记、项目问题、主题资料，都收在本地笔记本里。</p>
-        </div>
-
-        <div className="sidebar-actions">
-          <button type="button" className="primary-btn" onClick={createNotebook}>
-            新建笔记本
-          </button>
-        </div>
-
-        <div className="section-label">笔记本</div>
-        <ul className="nav-list">
-          {notebooks.map((nb) => {
-            const count = db.notes.filter((n) => n.notebookId === nb.id).length
-            return (
-              <li key={nb.id}>
-                <button
-                  type="button"
-                  className={`nav-item${nb.id === notebookId ? ' active' : ''}`}
-                  onClick={() => selectNotebook(nb.id)}
-                >
-                  <span className="nav-title">{nb.title}</span>
-                  <span className="nav-subtitle">
-                    {count} 篇 · {nb.description}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        )}
       </aside>
 
       <div
-        className={`backdrop${sidebarOpen ? ' show' : ''}`}
-        onClick={() => setSidebarOpen(false)}
+        className={`backdrop${mobileNavOpen ? ' show' : ''}`}
+        onClick={() => setMobileNavOpen(false)}
       />
 
       <section className={`note-list-panel${listOpen ? '' : ' collapsed'}`}>
-        <div className="panel-header">
-          <button type="button" className="ghost-btn mobile-only" onClick={() => setSidebarOpen(true)}>
-            本子
-          </button>
-          <div>
-            <p className="eyebrow">{activeNotebook?.title ?? '未选择'}</p>
-            <h2>笔记列表</h2>
-          </div>
-          <button type="button" className="ghost-btn" onClick={() => setListOpen((v) => !v)}>
-            {listOpen ? '收起' : '展开'}
-          </button>
-        </div>
-
-        {listOpen && (
+        {listOpen ? (
           <>
+            <div className="panel-header">
+              <button
+                type="button"
+                className="ghost-btn mobile-only"
+                onClick={() => {
+                  setNotebooksOpen(true)
+                  setMobileNavOpen(true)
+                }}
+              >
+                本子
+              </button>
+              <div>
+                <p className="eyebrow">{activeNotebook?.title ?? '未选择'}</p>
+                <h2>笔记列表</h2>
+              </div>
+              <button type="button" className="ghost-btn" onClick={() => setListOpen(false)}>
+                收起
+              </button>
+            </div>
+
             <div className="filters">
               <input
                 value={query}
@@ -337,6 +381,20 @@ export default function App() {
               ))}
             </ul>
           </>
+        ) : (
+          <div className="collapse-rail light" aria-label="笔记列表已收起">
+            <button
+              type="button"
+              className="rail-btn"
+              title="展开笔记列表"
+              onClick={() => setListOpen(true)}
+            >
+              <span className="rail-icon" aria-hidden="true">
+                列
+              </span>
+              <span className="rail-text">展开列表</span>
+            </button>
+          </div>
         )}
       </section>
 
@@ -358,6 +416,24 @@ export default function App() {
           <>
             <div className="editor-toolbar">
               <div className="toolbar-left">
+                {(!notebooksOpen || !listOpen) && (
+                  <div className="chip-row reopen-row">
+                    {!notebooksOpen && (
+                      <button
+                        type="button"
+                        className="soft-btn desktop-only"
+                        onClick={() => setNotebooksOpen(true)}
+                      >
+                        展开本子
+                      </button>
+                    )}
+                    {!listOpen && (
+                      <button type="button" className="soft-btn" onClick={() => setListOpen(true)}>
+                        展开列表
+                      </button>
+                    )}
+                  </div>
+                )}
                 <select
                   value={activeNote.kind}
                   onChange={(e) => patchNote({ kind: e.target.value as NoteKind })}
