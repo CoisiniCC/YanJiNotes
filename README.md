@@ -34,7 +34,7 @@ npm install
 npm run dist:win
 ```
 
-产物在 `web\release\`。
+产物在 `web\release\`。每次打包会先清空该目录；安装包会在安装开始时静默清理旧版本，并提供 `uninstall.exe`。
 
 ---
 
