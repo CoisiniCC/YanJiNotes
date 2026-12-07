@@ -1,11 +1,9 @@
 {
   "mcpServers": {
     "github-ship": {
-      "command": "npx",
+      "command": "node",
       "args": [
-        "-y",
-        "tsx",
-        "mcp/github-ship/src/index.ts"
+        "mcp/github-ship/bin/run.mjs"
       ]
     }
   }
