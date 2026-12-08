@@ -8,6 +8,11 @@ import './index.css'
 
 type ViewMode = 'edit' | 'preview' | 'split'
 
+type DialogState =
+  | null
+  | { type: 'new-notebook'; title: string; description: string }
+  | { type: 'confirm-delete'; noteId: string; title: string }
+
 function BrandMark() {
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -53,6 +58,7 @@ export default function App() {
   const [notebooksOpen, setNotebooksOpen] = useState(true)
   const [listOpen, setListOpen] = useState(true)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [dialog, setDialog] = useState<DialogState>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -124,14 +130,19 @@ export default function App() {
     setNoteId(first?.id ?? null)
   }
 
-  const createNotebook = () => {
-    const title = window.prompt('新笔记本名称', '新主题')
-    if (!title?.trim() || !db) return
+  const openNewNotebookDialog = () => {
+    setDialog({ type: 'new-notebook', title: '新主题', description: '自定义主题笔记本' })
+  }
+
+  const submitNewNotebook = () => {
+    if (!dialog || dialog.type !== 'new-notebook' || !db) return
+    const title = dialog.title.trim()
+    if (!title) return
     const stamp = nowIso()
     const notebook: Notebook = {
       id: createId('nb'),
-      title: title.trim(),
-      description: '自定义主题笔记本',
+      title,
+      description: dialog.description.trim() || '自定义主题笔记本',
       createdAt: stamp,
       updatedAt: stamp,
     }
@@ -141,6 +152,9 @@ export default function App() {
     }))
     setNotebookId(notebook.id)
     setNoteId(null)
+    setListOpen(true)
+    setNotebooksOpen(true)
+    setDialog(null)
   }
 
   const createNote = (kind: NoteKind) => {
@@ -173,17 +187,31 @@ export default function App() {
 
   const deleteNote = () => {
     if (!activeNote) return
-    if (!window.confirm(`删除笔记「${activeNote.title}」？`)) return
-    const currentId = activeNote.id
-    const currentNotebook = activeNote.notebookId
+    setDialog({
+      type: 'confirm-delete',
+      noteId: activeNote.id,
+      title: activeNote.title || '未命名笔记',
+    })
+  }
+
+  const confirmDeleteNote = () => {
+    if (!dialog || dialog.type !== 'confirm-delete' || !db) return
+    const currentId = dialog.noteId
+    const target = db.notes.find((note) => note.id === currentId)
+    if (!target) {
+      setDialog(null)
+      return
+    }
+    const currentNotebook = target.notebookId
     updateDb((prev) => ({
       ...prev,
       notes: prev.notes.filter((note) => note.id !== currentId),
     }))
-    const next = (db?.notes ?? [])
+    const next = db.notes
       .filter((note) => note.notebookId === currentNotebook && note.id !== currentId)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
     setNoteId(next?.id ?? null)
+    setDialog(null)
   }
 
   const exportActiveNote = () => {
@@ -243,7 +271,7 @@ export default function App() {
             </div>
 
             <div className="sidebar-actions">
-              <button type="button" className="primary-btn" onClick={createNotebook}>
+              <button type="button" className="primary-btn" onClick={openNewNotebookDialog}>
                 新建笔记本
               </button>
               <button
@@ -510,6 +538,84 @@ export default function App() {
           </>
         )}
       </main>
+
+      {dialog && (
+        <div
+          className="dialog-backdrop"
+          role="presentation"
+          onClick={() => setDialog(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setDialog(null)
+          }}
+        >
+          <div
+            className="dialog-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dialog-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {dialog.type === 'new-notebook' ? (
+              <>
+                <h2 id="dialog-title">新建笔记本</h2>
+                <p className="dialog-copy">给本子起个名字，方便以后按主题归类笔记。</p>
+                <label className="dialog-field">
+                  <span>名称</span>
+                  <input
+                    autoFocus
+                    value={dialog.title}
+                    onChange={(e) =>
+                      setDialog({ ...dialog, title: e.target.value })
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') submitNewNotebook()
+                    }}
+                    placeholder="例如：相机标定"
+                  />
+                </label>
+                <label className="dialog-field">
+                  <span>简介</span>
+                  <input
+                    value={dialog.description}
+                    onChange={(e) =>
+                      setDialog({ ...dialog, description: e.target.value })
+                    }
+                    placeholder="可选，写一两句用途"
+                  />
+                </label>
+                <div className="dialog-actions">
+                  <button type="button" className="ghost-btn" onClick={() => setDialog(null)}>
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-btn"
+                    onClick={submitNewNotebook}
+                    disabled={!dialog.title.trim()}
+                  >
+                    创建
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 id="dialog-title">删除笔记</h2>
+                <p className="dialog-copy">
+                  确定删除「{dialog.title}」？此操作不可撤销。
+                </p>
+                <div className="dialog-actions">
+                  <button type="button" className="ghost-btn" onClick={() => setDialog(null)}>
+                    取消
+                  </button>
+                  <button type="button" className="danger-btn" onClick={confirmDeleteNote}>
+                    删除
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
