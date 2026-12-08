@@ -31,6 +31,19 @@ function createWindow() {
     shell.openExternal(url)
     return { action: 'deny' }
   })
+
+  const keepInsideApp = (event, url) => {
+    const current = win.webContents.getURL()
+    if (!url || url === current) return
+    if (isDev && url.startsWith('http://127.0.0.1:3847')) return
+    event.preventDefault()
+    if (/^https?:\/\//i.test(url)) {
+      shell.openExternal(url)
+    }
+  }
+
+  win.webContents.on('will-navigate', keepInsideApp)
+  win.webContents.on('will-redirect', keepInsideApp)
 }
 
 app.whenReady().then(() => {

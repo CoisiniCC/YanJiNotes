@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { DOCS } from './content'
 import { buildSeedDatabase } from './seed'
 import { createId, loadDatabase, nowIso, saveDatabase } from './storage'
 import { KIND_LABEL, type Note, type NoteKind, type Notebook, type NotesDatabase } from './types'
@@ -12,6 +13,14 @@ type DialogState =
   | null
   | { type: 'new-notebook'; title: string; description: string }
   | { type: 'confirm-delete'; noteId: string; title: string }
+
+function markdownFileName(href: string): string | null {
+  const raw = href.trim().split(/[?#]/)[0]
+  if (!raw) return null
+  const name = decodeURIComponent(raw.split('/').pop() ?? '')
+  if (!name.toLowerCase().endsWith('.md')) return null
+  return name
+}
 
 function BrandMark() {
   return (
@@ -225,6 +234,39 @@ export default function App() {
     a.download = `${activeNote.title || 'note'}.md`
     a.click()
     URL.revokeObjectURL(url)
+  }
+
+  const openLinkedNote = (href: string) => {
+    if (!db) return false
+    const file = markdownFileName(href)
+    if (!file) return false
+    const meta = DOCS.find((doc) => doc.file === file)
+    if (!meta) return false
+    const matches = db.notes.filter((note) => note.title === meta.title)
+    const note =
+      matches.find((item) => item.notebookId === notebookId) ?? matches[0] ?? null
+    if (!note) return false
+    setNotebookId(note.notebookId)
+    setNoteId(note.id)
+    setListOpen(true)
+    setNotebooksOpen(true)
+    setMode('preview')
+    return true
+  }
+
+  const handleMarkdownLinkClick = (event: MouseEvent<HTMLAnchorElement>, href?: string) => {
+    if (!href) return
+    if (openLinkedNote(href)) {
+      event.preventDefault()
+      return
+    }
+    if (/^https?:\/\//i.test(href)) {
+      event.preventDefault()
+      window.open(href, '_blank', 'noopener,noreferrer')
+      return
+    }
+    // Relative / unknown links must not navigate the whole app away.
+    event.preventDefault()
   }
 
   if (bootError) {
@@ -528,7 +570,20 @@ export default function App() {
                 <div className="pane">
                   {mode === 'split' && <div className="pane-label">预览（渲染结果）</div>}
                   <div className="markdown preview-pane">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        a: ({ href, children, ...props }) => (
+                          <a
+                            {...props}
+                            href={href}
+                            onClick={(event) => handleMarkdownLinkClick(event, href)}
+                          >
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
                       {activeNote.content || '_暂无内容_'}
                     </ReactMarkdown>
                   </div>
