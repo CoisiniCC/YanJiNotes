@@ -1,17 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { DOCS } from './content'
-import { buildSeedDatabase, mergeSeedInto } from './seed'
+import { buildSeedDatabase, mergeSeedInto, pickDefaultOpen } from './seed'
+import { groupByInitial, indexLettersFromGroups } from './sort'
 import { createId, loadDatabase, nowIso, saveDatabase } from './storage'
-import { KIND_LABEL, type Note, type NoteKind, type Notebook, type NotesDatabase } from './types'
+import {
+  NOTEBOOK_KIND_LABEL,
+  type Note,
+  type NoteKind,
+  type Notebook,
+  type NotebookKind,
+  type NotesDatabase,
+} from './types'
 import './index.css'
 
 type ViewMode = 'edit' | 'preview' | 'split'
 
 type DialogState =
   | null
-  | { type: 'new-notebook'; title: string; description: string }
+  | { type: 'new-notebook'; title: string; description: string; kind: NotebookKind }
   | { type: 'confirm-delete'; noteId: string; title: string }
 
 function markdownFileName(href: string): string | null {
@@ -39,7 +47,11 @@ function BrandMark() {
   )
 }
 
-function emptyNote(notebookId: string, kind: NoteKind = 'general'): Note {
+function noteKindForShelf(shelf: NotebookKind): NoteKind {
+  return shelf === 'problem' ? 'problem' : 'learning'
+}
+
+function emptyNote(notebookId: string, kind: NoteKind): Note {
   const stamp = nowIso()
   return {
     id: createId('note'),
@@ -56,63 +68,104 @@ function emptyNote(notebookId: string, kind: NoteKind = 'general'): Note {
   }
 }
 
+const CN_NUM: Record<string, number> = {
+  零: 0,
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+  十: 10,
+}
+
+function stageOrder(title: string): number | null {
+  const arabic = title.match(/阶段\s*([0-9]+)/)
+  if (arabic) return Number(arabic[1])
+  const cn = title.match(/阶段\s*([零一二三四五六七八九十]+)/)
+  if (!cn) return null
+  const token = cn[1]
+  if (token.length === 1) return CN_NUM[token] ?? null
+  if (token === '十') return 10
+  if (token.startsWith('十')) return 10 + (CN_NUM[token.slice(1)] ?? 0)
+  if (token.endsWith('十')) return (CN_NUM[token[0]] ?? 0) * 10
+  return null
+}
+
+function noteSortKey(title: string): [number, number, string] {
+  if (title.includes('总览')) return [0, 0, title]
+  const stage = stageOrder(title)
+  if (stage !== null) return [1, stage, title]
+  if (/实战|验收/.test(title)) return [2, 0, title]
+  return [3, 0, title]
+}
+
+function sortNotes(notes: Note[]) {
+  return [...notes].sort((a, b) => {
+    const ka = noteSortKey(a.title)
+    const kb = noteSortKey(b.title)
+    if (ka[0] !== kb[0]) return ka[0] - kb[0]
+    if (ka[1] !== kb[1]) return ka[1] - kb[1]
+    return ka[2].localeCompare(kb[2], 'zh-CN')
+  })
+}
+
+function firstNoteInNotebook(db: NotesDatabase, id: string) {
+  const notes = sortNotes(db.notes.filter((note) => note.notebookId === id))
+  return notes[0] ?? null
+}
+
+function formatNoteStamp(value: string) {
+  return new Date(value).toLocaleString('zh-CN', {
+    month: 'numeric',
+    day: 'numeric',
+  })
+}
+
 export default function App() {
   const [db, setDb] = useState<NotesDatabase | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
   const [notebookId, setNotebookId] = useState<string | null>(null)
   const [noteId, setNoteId] = useState<string | null>(null)
+  const [shelf, setShelf] = useState<NotebookKind>('learning')
   const [query, setQuery] = useState('')
-  const [kindFilter, setKindFilter] = useState<'all' | NoteKind>('all')
   const [mode, setMode] = useState<ViewMode>('preview')
   const [notebooksOpen, setNotebooksOpen] = useState(true)
-  const [listOpen, setListOpen] = useState(true)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [expandedIds, setExpandedIds] = useState<string[]>([])
   const [dialog, setDialog] = useState<DialogState>(null)
-  const [draggingNotebookId, setDraggingNotebookId] = useState<string | null>(null)
-  const [dropIndex, setDropIndex] = useState<number | null>(null)
-  const dropIndexRef = useRef<number | null>(null)
+  const [activeIndexLetter, setActiveIndexLetter] = useState<string | null>(null)
+  const navScrollRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     let cancelled = false
     const existing = loadDatabase()
 
-    const openDatabase = (
-      data: NotesDatabase,
-      notebookIdToOpen: string | null,
-      noteIdToOpen: string | null,
-    ) => {
+    const openDatabase = (data: NotesDatabase) => {
       if (cancelled) return
       setDb(data)
-      if (notebookIdToOpen) {
-        setNotebookId(notebookIdToOpen)
-        setNoteId(noteIdToOpen)
-        setMode('preview')
-        return
-      }
-      const firstNotebook = data.notebooks[0]?.id ?? null
-      setNotebookId(firstNotebook)
-      const firstNote = data.notes.find((note) => note.notebookId === firstNotebook)
-      setNoteId(firstNote?.id ?? null)
+      const picked = pickDefaultOpen(data)
+      const nb = data.notebooks.find((item) => item.id === picked.notebookId)
+      setShelf(nb?.kind ?? 'learning')
+      setNotebookId(picked.notebookId)
+      setNoteId(picked.noteId)
+      setExpandedIds(picked.notebookId ? [picked.notebookId] : [])
+      setMode('preview')
     }
 
     if (existing) {
       mergeSeedInto(existing)
-        .then((result) => {
-          openDatabase(
-            result.db,
-            result.changed ? result.focusNotebookId : null,
-            result.changed ? result.focusNoteId : null,
-          )
-        })
-        .catch(() => {
-          openDatabase(existing, null, null)
-        })
+        .then((result) => openDatabase(result.db))
+        .catch(() => openDatabase(existing))
     } else {
       buildSeedDatabase()
         .then((seed) => {
           if (cancelled) return
           saveDatabase(seed)
-          openDatabase(seed, null, null)
+          openDatabase(seed)
         })
         .catch((error: unknown) => {
           if (!cancelled) {
@@ -131,93 +184,130 @@ export default function App() {
   }, [db])
 
   const notebooks = db?.notebooks ?? []
-  const activeNotebook = notebooks.find((n) => n.id === notebookId) ?? null
-
-  const visibleNotes = useMemo(() => {
-    if (!db || !notebookId) return []
+  const shelfNotebooks = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return db.notes
-      .filter((note) => note.notebookId === notebookId)
-      .filter((note) => (kindFilter === 'all' ? true : note.kind === kindFilter))
-      .filter((note) => {
-        if (!q) return true
-        return (
+    return notebooks.filter((item) => {
+      if (item.kind !== shelf) return false
+      if (!q || !db) return true
+      if (item.title.toLowerCase().includes(q) || item.description.toLowerCase().includes(q)) {
+        return true
+      }
+      return db.notes.some(
+        (note) =>
+          note.notebookId === item.id &&
+          (note.title.toLowerCase().includes(q) ||
+            note.content.toLowerCase().includes(q) ||
+            note.tags.some((tag) => tag.toLowerCase().includes(q))),
+      )
+    })
+  }, [notebooks, shelf, query, db])
+
+  const notebookGroups = useMemo(
+    () => groupByInitial(shelfNotebooks, (item) => item.title),
+    [shelfNotebooks],
+  )
+  const indexLetters = useMemo(() => indexLettersFromGroups(notebookGroups), [notebookGroups])
+  const activeNotebook = notebooks.find((n) => n.id === notebookId) ?? null
+  const activeNote = db?.notes.find((n) => n.id === noteId) ?? null
+
+  const notesByNotebook = useMemo(() => {
+    const map = new Map<string, Note[]>()
+    if (!db) return map
+    const q = query.trim().toLowerCase()
+    for (const note of db.notes) {
+      if (
+        q &&
+        !(
           note.title.toLowerCase().includes(q) ||
           note.content.toLowerCase().includes(q) ||
           note.tags.some((tag) => tag.toLowerCase().includes(q))
         )
-      })
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  }, [db, notebookId, query, kindFilter])
-
-  const activeNote = db?.notes.find((n) => n.id === noteId) ?? null
+      ) {
+        continue
+      }
+      const list = map.get(note.notebookId) ?? []
+      list.push(note)
+      map.set(note.notebookId, list)
+    }
+    for (const [id, list] of map) {
+      map.set(id, sortNotes(list))
+    }
+    return map
+  }, [db, query])
 
   const updateDb = (updater: (prev: NotesDatabase) => NotesDatabase) => {
     setDb((prev) => (prev ? updater(prev) : prev))
   }
 
-  const moveNotebook = (id: string, toIndex: number) => {
-    updateDb((prev) => {
-      const from = prev.notebooks.findIndex((item) => item.id === id)
-      if (from < 0 || toIndex < 0 || toIndex > prev.notebooks.length) return prev
-      const next = [...prev.notebooks]
-      const [item] = next.splice(from, 1)
-      const insertAt = Math.max(0, Math.min(toIndex > from ? toIndex - 1 : toIndex, next.length))
-      next.splice(insertAt, 0, item)
-      if (next.every((notebook, index) => notebook.id === prev.notebooks[index]?.id)) return prev
-      return { ...prev, notebooks: next }
-    })
+  const ensureExpanded = (id: string) => {
+    setExpandedIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
   }
 
-  const notebookDropIndex = (clientY: number) => {
-    const rows = [...document.querySelectorAll<HTMLElement>('[data-notebook-id]')]
-    for (let index = 0; index < rows.length; index += 1) {
-      const rect = rows[index].getBoundingClientRect()
-      if (clientY < rect.top + rect.height / 2) return index
-    }
-    return rows.length
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    )
   }
 
-  const beginNotebookDrag = (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
-    if (event.button !== 0) return
-    event.currentTarget.focus()
-    event.preventDefault()
-    const startY = event.clientY
-    let dragging = false
-    const move = (ev: PointerEvent) => {
-      if (!dragging && Math.abs(ev.clientY - startY) < 4) return
-      dragging = true
-      const index = notebookDropIndex(ev.clientY)
-      dropIndexRef.current = index
-      setDraggingNotebookId(id)
-      setDropIndex(index)
-      document.body.classList.add('is-sorting')
+  const selectNotebook = (id: string, options?: { toggle?: boolean }) => {
+    if (options?.toggle) {
+      toggleExpanded(id)
+    } else {
+      ensureExpanded(id)
     }
-    const end = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', end)
-      document.body.classList.remove('is-sorting')
-      if (dragging && dropIndexRef.current !== null) moveNotebook(id, dropIndexRef.current)
-      dropIndexRef.current = null
-      setDraggingNotebookId(null)
-      setDropIndex(null)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', end)
-  }
-
-  const selectNotebook = (id: string) => {
     setNotebookId(id)
     setMobileNavOpen(false)
     if (!db) return
-    const first = db.notes
-      .filter((n) => n.notebookId === id)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-    setNoteId(first?.id ?? null)
+    const currentStillVisible =
+      noteId &&
+      db.notes.some((note) => note.id === noteId && note.notebookId === id)
+    if (currentStillVisible) return
+    setNoteId(firstNoteInNotebook(db, id)?.id ?? null)
+  }
+
+  const selectNote = (notebook: Notebook, note: Note) => {
+    setShelf(notebook.kind)
+    setNotebookId(notebook.id)
+    setNoteId(note.id)
+    ensureExpanded(notebook.id)
+    setMobileNavOpen(false)
+    setMode('preview')
+  }
+
+  const switchShelf = (next: NotebookKind) => {
+    setShelf(next)
+    setQuery('')
+    if (!db) return
+    const list = db.notebooks
+      .filter((item) => item.kind === next)
+      .sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'))
+    const first = list[0]
+    if (!first) {
+      setNotebookId(null)
+      setNoteId(null)
+      setExpandedIds([])
+      return
+    }
+    setNotebookId(first.id)
+    setExpandedIds([first.id])
+    setNoteId(firstNoteInNotebook(db, first.id)?.id ?? null)
+  }
+
+  const jumpToLetter = (letter: string) => {
+    const node = navScrollRef.current?.querySelector(`[data-letter="${letter}"]`)
+    if (node instanceof HTMLElement) {
+      node.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      setActiveIndexLetter(letter)
+    }
   }
 
   const openNewNotebookDialog = () => {
-    setDialog({ type: 'new-notebook', title: '新主题', description: '自定义主题笔记本' })
+    setDialog({
+      type: 'new-notebook',
+      title: '',
+      description: '',
+      kind: shelf,
+    })
   }
 
   const submitNewNotebook = () => {
@@ -228,7 +318,8 @@ export default function App() {
     const notebook: Notebook = {
       id: createId('nb'),
       title,
-      description: dialog.description.trim() || '自定义主题笔记本',
+      description: dialog.description.trim() || NOTEBOOK_KIND_LABEL[dialog.kind],
+      kind: dialog.kind,
       createdAt: stamp,
       updatedAt: stamp,
     }
@@ -236,16 +327,17 @@ export default function App() {
       ...prev,
       notebooks: [notebook, ...prev.notebooks],
     }))
+    setShelf(dialog.kind)
     setNotebookId(notebook.id)
     setNoteId(null)
-    setListOpen(true)
+    setExpandedIds([notebook.id])
     setNotebooksOpen(true)
     setDialog(null)
   }
 
-  const createNote = (kind: NoteKind) => {
+  const createNote = () => {
     if (!notebookId) return
-    const note = emptyNote(notebookId, kind)
+    const note = emptyNote(notebookId, noteKindForShelf(shelf))
     updateDb((prev) => ({
       ...prev,
       notes: [note, ...prev.notes],
@@ -253,6 +345,7 @@ export default function App() {
         nb.id === notebookId ? { ...nb, updatedAt: note.updatedAt } : nb,
       ),
     }))
+    ensureExpanded(notebookId)
     setNoteId(note.id)
     setMode('edit')
   }
@@ -293,9 +386,9 @@ export default function App() {
       ...prev,
       notes: prev.notes.filter((note) => note.id !== currentId),
     }))
-    const next = db.notes
-      .filter((note) => note.notebookId === currentNotebook && note.id !== currentId)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    const next = sortNotes(
+      db.notes.filter((note) => note.notebookId === currentNotebook && note.id !== currentId),
+    )[0]
     setNoteId(next?.id ?? null)
     setDialog(null)
   }
@@ -323,11 +416,10 @@ export default function App() {
     const note =
       matches.find((item) => item.notebookId === notebookId) ?? matches[0] ?? null
     if (!note) return false
-    setNotebookId(note.notebookId)
-    setNoteId(note.id)
-    setListOpen(true)
+    const notebook = db.notebooks.find((item) => item.id === note.notebookId)
+    if (!notebook) return false
+    selectNote(notebook, note)
     setNotebooksOpen(true)
-    setMode('preview')
     return true
   }
 
@@ -342,7 +434,6 @@ export default function App() {
       window.open(href, '_blank', 'noopener,noreferrer')
       return
     }
-    // Relative / unknown links must not navigate the whole app away.
     event.preventDefault()
   }
 
@@ -365,11 +456,7 @@ export default function App() {
     )
   }
 
-  const shellClass = [
-    'app-shell',
-    notebooksOpen ? '' : 'notebooks-collapsed',
-    listOpen ? '' : 'list-collapsed',
-  ]
+  const shellClass = ['app-shell', notebooksOpen ? '' : 'notebooks-collapsed']
     .filter(Boolean)
     .join(' ')
 
@@ -393,67 +480,149 @@ export default function App() {
               </button>
             </div>
 
-            <button type="button" className="text-add" onClick={openNewNotebookDialog}>
-              + 新建笔记本
-            </button>
+            <div className="shelf-tabs" role="tablist" aria-label="本子类型">
+              {(['learning', 'problem'] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={shelf === key}
+                  className={`shelf-tab${shelf === key ? ' active' : ''}`}
+                  onClick={() => switchShelf(key)}
+                >
+                  {NOTEBOOK_KIND_LABEL[key]}
+                </button>
+              ))}
+            </div>
 
-            <div className="section-label">拖动排序</div>
-            <ul className="nav-list" aria-label="笔记本">
-              {notebooks.map((nb, index) => {
-                const count = db.notes.filter((n) => n.notebookId === nb.id).length
-                const dropBefore = draggingNotebookId !== null && dropIndex === index
-                const dropAfter =
-                  draggingNotebookId !== null &&
-                  dropIndex === notebooks.length &&
-                  index === notebooks.length - 1
-                return (
-                  <li
-                    key={nb.id}
-                    data-notebook-id={nb.id}
-                    className={[
-                      'nav-row',
-                      nb.id === draggingNotebookId ? 'dragging' : '',
-                      dropBefore ? 'drop-before' : '',
-                      dropAfter ? 'drop-after' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                  >
+            <input
+              className="sidebar-search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索本子 / 笔记"
+            />
+
+            <div className="sidebar-actions-row">
+              <button type="button" className="text-add" onClick={openNewNotebookDialog}>
+                + 新建{NOTEBOOK_KIND_LABEL[shelf]}
+              </button>
+              {notebookId && (
+                <button type="button" className="text-add" onClick={createNote}>
+                  + 笔记
+                </button>
+              )}
+            </div>
+
+            <div className="nav-scroll-wrap">
+              <div className="nav-scroll" ref={navScrollRef}>
+                {notebookGroups.length === 0 ? (
+                  <p className="empty-hint sidebar-empty">还没有{NOTEBOOK_KIND_LABEL[shelf]}。</p>
+                ) : (
+                  notebookGroups.map((group) => (
+                    <section key={group.letter} className="letter-section" data-letter={group.letter}>
+                      <div className="letter-header">{group.letter}</div>
+                      <ul className="nav-list" aria-label={`${group.letter} 组`}>
+                        {group.items.map((nb) => {
+                          const expanded = expandedIds.includes(nb.id)
+                          const childNotes = notesByNotebook.get(nb.id) ?? []
+                          return (
+                            <li key={nb.id} className="notebook-block">
+                              <div
+                                className={`notebook-row${nb.id === notebookId ? ' active' : ''}`}
+                              >
+                                <button
+                                  type="button"
+                                  className="expand-btn"
+                                  aria-label={expanded ? '收起笔记' : '展开笔记'}
+                                  aria-expanded={expanded}
+                                  onClick={() => toggleExpanded(nb.id)}
+                                >
+                                  {expanded ? '▾' : '▸'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="nav-item notebook-title-btn"
+                                  title={nb.description}
+                                  onClick={() => selectNotebook(nb.id)}
+                                >
+                                  <span className="nav-title">{nb.title}</span>
+                                  <span className="nav-count">{childNotes.length}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="icon-btn add-in-notebook"
+                                  title="在本子里新建笔记"
+                                  aria-label={`在「${nb.title}」新建笔记`}
+                                  onClick={() => {
+                                    selectNotebook(nb.id)
+                                    const note = emptyNote(nb.id, noteKindForShelf(nb.kind))
+                                    updateDb((prev) => ({
+                                      ...prev,
+                                      notes: [note, ...prev.notes],
+                                      notebooks: prev.notebooks.map((item) =>
+                                        item.id === nb.id
+                                          ? { ...item, updatedAt: note.updatedAt }
+                                          : item,
+                                      ),
+                                    }))
+                                    ensureExpanded(nb.id)
+                                    setNoteId(note.id)
+                                    setMode('edit')
+                                  }}
+                                >
+                                  +
+                                </button>
+                              </div>
+                              {expanded && (
+                                <ul className="nested-notes">
+                                  {childNotes.length === 0 ? (
+                                    <li className="nested-empty">暂无笔记</li>
+                                  ) : (
+                                    childNotes.map((note) => (
+                                      <li key={note.id}>
+                                        <button
+                                          type="button"
+                                          className={`nested-note${note.id === noteId ? ' active' : ''}`}
+                                          onClick={() => selectNote(nb, note)}
+                                        >
+                                          <span className="nested-dot" aria-hidden="true" />
+                                          <span className="nested-title">
+                                            {note.title || '未命名笔记'}
+                                          </span>
+                                          <span className="nested-meta">
+                                            {formatNoteStamp(note.updatedAt)}
+                                          </span>
+                                        </button>
+                                      </li>
+                                    ))
+                                  )}
+                                </ul>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </section>
+                  ))
+                )}
+              </div>
+
+              {indexLetters.length > 0 && (
+                <div className="letter-index" aria-label="首字母索引">
+                  {indexLetters.map((letter) => (
                     <button
+                      key={letter}
                       type="button"
-                      className="drag-handle"
-                      aria-label={`拖动「${nb.title}」调整顺序`}
-                      title="拖动排序，或用上下方向键"
-                      onPointerDown={(event) => beginNotebookDrag(event, nb.id)}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-                        event.preventDefault()
-                        const delta = event.key === 'ArrowUp' ? -1 : 1
-                        const current = notebooks.findIndex((item) => item.id === nb.id)
-                        if (current < 0) return
-                        if (delta < 0 && current === 0) return
-                        if (delta > 0 && current === notebooks.length - 1) return
-                        moveNotebook(nb.id, delta < 0 ? current - 1 : current + 2)
-                      }}
+                      className={`letter-index-btn${activeIndexLetter === letter ? ' active' : ''}`}
+                      onClick={() => jumpToLetter(letter)}
+                      onPointerEnter={() => jumpToLetter(letter)}
                     >
-                      <span aria-hidden="true" />
+                      {letter}
                     </button>
-                    <button
-                      type="button"
-                      className={`nav-item${nb.id === notebookId ? ' active' : ''}`}
-                      title={nb.description}
-                      onClick={() => {
-                        selectNotebook(nb.id)
-                        setMobileNavOpen(false)
-                      }}
-                    >
-                      <span className="nav-title">{nb.title}</span>
-                      <span className="nav-count">{count}</span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
+                  ))}
+                </div>
+              )}
+            </div>
           </>
         ) : (
           <div className="collapse-rail" aria-label="笔记本栏已收起">
@@ -477,147 +646,57 @@ export default function App() {
         onClick={() => setMobileNavOpen(false)}
       />
 
-      <section className={`note-list-panel${listOpen ? '' : ' collapsed'}`}>
-        {listOpen ? (
-          <>
-            <div className="panel-header">
-              <button
-                type="button"
-                className="ghost-btn mobile-only"
-                onClick={() => {
-                  setNotebooksOpen(true)
-                  setMobileNavOpen(true)
-                }}
-              >
-                本子
-              </button>
-              <h2>{activeNotebook?.title ?? '笔记'}</h2>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setListOpen(false)}
-                aria-label="收起列表"
-              >
-                ‹
-              </button>
-            </div>
-
-            <div className="filters">
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索标题 / 正文 / 标签"
-              />
-              <div className="chip-row">
-                {(['all', 'learning', 'problem', 'general'] as const).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={`chip${kindFilter === key ? ' active' : ''}`}
-                    onClick={() => setKindFilter(key)}
-                  >
-                    {key === 'all' ? '全部' : KIND_LABEL[key]}
-                  </button>
-                ))}
-              </div>
-              <div className="chip-row quiet-actions">
-                <button type="button" className="text-add" onClick={() => createNote('learning')}>
-                  + 学习
-                </button>
-                <button type="button" className="text-add" onClick={() => createNote('problem')}>
-                  + 问题
-                </button>
-                <button type="button" className="text-add" onClick={() => createNote('general')}>
-                  + 随记
-                </button>
-              </div>
-            </div>
-
-            <ul className="note-list">
-              {visibleNotes.length === 0 && (
-                <li className="empty-hint">这个本子还没有匹配的笔记，先新建一篇吧。</li>
-              )}
-              {visibleNotes.map((note) => (
-                <li key={note.id}>
-                  <button
-                    type="button"
-                    className={`note-item${note.id === noteId ? ' active' : ''}`}
-                    onClick={() => setNoteId(note.id)}
-                  >
-                    <span className={`kind-pill kind-${note.kind}`}>{KIND_LABEL[note.kind]}</span>
-                    <span className="note-item-title">{note.title || '未命名笔记'}</span>
-                    <span className="note-item-meta">
-                      {new Date(note.updatedAt).toLocaleString('zh-CN', {
-                        month: 'numeric',
-                        day: 'numeric',
-                      })}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <div className="collapse-rail light" aria-label="笔记列表已收起">
-            <button
-              type="button"
-              className="rail-btn"
-              title="展开笔记列表"
-              onClick={() => setListOpen(true)}
-            >
-              <span className="rail-icon" aria-hidden="true">
-                列
-              </span>
-              <span className="rail-text">展开列表</span>
-            </button>
-          </div>
-        )}
-      </section>
-
       <main className="editor-panel">
+        <div className="editor-mobile-bar mobile-only">
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => {
+              setNotebooksOpen(true)
+              setMobileNavOpen(true)
+            }}
+          >
+            本子
+          </button>
+          <span className="editor-mobile-title">
+            {activeNotebook?.title ?? NOTEBOOK_KIND_LABEL[shelf]}
+          </span>
+        </div>
+
         {!activeNote ? (
           <div className="empty-editor">
-            <h2>从一篇笔记开始</h2>
-            <p>把手眼标定、其他学习主题，以及项目里踩过的坑都记进来。</p>
+            <h2>{activeNotebook ? '展开本子写一篇' : '从一本学习本开始'}</h2>
+            <p>
+              {shelf === 'problem'
+                ? '问题本里直接展开笔记记录排查过程。'
+                : '学习本点开即可展开笔记，不再需要中间列表。'}
+            </p>
             <div className="chip-row">
-              <button type="button" className="primary-btn" onClick={() => createNote('learning')}>
-                写学习笔记
-              </button>
-              <button type="button" className="soft-btn" onClick={() => createNote('problem')}>
-                记一个问题
-              </button>
+              {activeNotebook ? (
+                <button type="button" className="primary-btn" onClick={createNote}>
+                  新建笔记
+                </button>
+              ) : (
+                <button type="button" className="primary-btn" onClick={openNewNotebookDialog}>
+                  新建{NOTEBOOK_KIND_LABEL[shelf]}
+                </button>
+              )}
             </div>
           </div>
         ) : (
           <>
             <div className="editor-toolbar">
               <div className="toolbar-left">
-                {(!notebooksOpen || !listOpen) && (
-                  <div className="chip-row reopen-row">
-                    {!notebooksOpen && (
-                      <button
-                        type="button"
-                        className="soft-btn desktop-only"
-                        onClick={() => setNotebooksOpen(true)}
-                      >
-                        展开本子
-                      </button>
-                    )}
-                    {!listOpen && (
-                      <button type="button" className="soft-btn" onClick={() => setListOpen(true)}>
-                        展开列表
-                      </button>
-                    )}
-                  </div>
+                {!notebooksOpen && (
+                  <button
+                    type="button"
+                    className="soft-btn desktop-only"
+                    onClick={() => setNotebooksOpen(true)}
+                  >
+                    展开本子
+                  </button>
                 )}
-                <select
-                  value={activeNote.kind}
-                  onChange={(e) => patchNote({ kind: e.target.value as NoteKind })}
-                >
-                  <option value="learning">学习</option>
-                  <option value="problem">问题</option>
-                  <option value="general">随记</option>
-                </select>
+                <span className="editor-kind-label">{NOTEBOOK_KIND_LABEL[shelf]}</span>
                 <input
                   className="tags-input"
                   value={activeNote.tags.join(', ')}
@@ -718,29 +797,37 @@ export default function App() {
           >
             {dialog.type === 'new-notebook' ? (
               <>
-                <h2 id="dialog-title">新建笔记本</h2>
-                <p className="dialog-copy">给本子起个名字，方便以后按主题归类笔记。</p>
+                <h2 id="dialog-title">新建{NOTEBOOK_KIND_LABEL[dialog.kind]}</h2>
+                <p className="dialog-copy">学习本放路线与专题；问题本放排查与复盘。</p>
+                <label className="dialog-field">
+                  <span>类型</span>
+                  <select
+                    value={dialog.kind}
+                    onChange={(e) =>
+                      setDialog({ ...dialog, kind: e.target.value as NotebookKind })
+                    }
+                  >
+                    <option value="learning">学习本</option>
+                    <option value="problem">问题本</option>
+                  </select>
+                </label>
                 <label className="dialog-field">
                   <span>名称</span>
                   <input
                     autoFocus
                     value={dialog.title}
-                    onChange={(e) =>
-                      setDialog({ ...dialog, title: e.target.value })
-                    }
+                    onChange={(e) => setDialog({ ...dialog, title: e.target.value })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') submitNewNotebook()
                     }}
-                    placeholder="例如：相机标定"
+                    placeholder={dialog.kind === 'problem' ? '例如：标定现场问题' : '例如：相机标定'}
                   />
                 </label>
                 <label className="dialog-field">
                   <span>简介</span>
                   <input
                     value={dialog.description}
-                    onChange={(e) =>
-                      setDialog({ ...dialog, description: e.target.value })
-                    }
+                    onChange={(e) => setDialog({ ...dialog, description: e.target.value })}
                     placeholder="可选，写一两句用途"
                   />
                 </label>
@@ -761,9 +848,7 @@ export default function App() {
             ) : (
               <>
                 <h2 id="dialog-title">删除笔记</h2>
-                <p className="dialog-copy">
-                  确定删除「{dialog.title}」？此操作不可撤销。
-                </p>
+                <p className="dialog-copy">确定删除「{dialog.title}」？此操作不可撤销。</p>
                 <div className="dialog-actions">
                   <button type="button" className="ghost-btn" onClick={() => setDialog(null)}>
                     取消
