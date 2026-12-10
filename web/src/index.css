@@ -1,15 +1,40 @@
 :root {
-  --bg: #f6f5f2;
-  --sidebar: #f3f2ee;
-  --paper: #ffffff;
-  --text: #1c1f1e;
-  --muted: #6d736f;
-  --line: #e4e2db;
-  --accent: #1f6f64;
-  --accent-soft: #e6f2ef;
-  --danger: #a33b32;
-  --shadow: 0 12px 40px rgba(28, 31, 30, 0.12);
-  --font: 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --bg: #eeeeef;
+  --sidebar: #eeeeef;
+  --paper: #f9f9fa;
+  --surface-subtle: #f0f0f2;
+  --surface-hover: #e9e9ed;
+  --nav-selected: #e2e2e6;
+  --text: #1f1f23;
+  --text-secondary: #45454c;
+  --muted: #64646c;
+  --line: #e7e7ea;
+  --line-strong: #cdcdd3;
+  --control-border: #86868f;
+  --accent: #5457d6;
+  --accent-hover: #4548bd;
+  --accent-soft: #eaeafb;
+  --focus-ring: rgba(84, 87, 214, 0.45);
+  --danger: #a23845;
+  --danger-soft: #f9e8eb;
+  --k-learning: #4650c7;
+  --k-learning-soft: #eaeafb;
+  --k-problem: #8a5a16;
+  --k-problem-soft: #fbf0dc;
+  --k-general: #5a5a63;
+  --k-general-soft: #eaeaed;
+  --shadow: 0 16px 40px rgba(31, 31, 35, 0.16);
+  --font: 'Inter Variable', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'PingFang SC', 'Noto Sans SC', sans-serif;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-pill: 9999px;
+  --control-h: 34px;
+  --control-h-sm: 28px;
+  --control-h-xs: 26px;
   --sidebar-width: 300px;
   --rail: 44px;
 }
@@ -47,8 +72,18 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid rgba(31, 111, 100, 0.45);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+
+button,
+input,
+select,
+textarea {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
 .app-shell {
@@ -84,6 +119,8 @@ select:focus-visible {
 .sidebar {
   position: sticky;
   top: 0;
+  display: flex;
+  flex-direction: column;
   height: 100vh;
   min-width: 0;
   overflow: auto;
@@ -157,14 +194,15 @@ select:focus-visible {
   gap: 0.25rem;
   margin: 0.7rem 0.15rem 0.2rem;
   padding: 0.2rem;
-  border-radius: 10px;
-  background: rgba(28, 31, 30, 0.04);
+  border-radius: var(--radius-lg);
+  background: var(--surface-subtle);
 }
 
 .shelf-tab {
   border: 0;
-  border-radius: 8px;
-  padding: 0.42rem 0.4rem;
+  border-radius: var(--radius-md);
+  height: var(--control-h-sm);
+  padding: 0 0.4rem;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -173,18 +211,26 @@ select:focus-visible {
 }
 
 .shelf-tab.active {
-  background: var(--paper);
-  color: var(--accent);
-  box-shadow: 0 1px 2px rgba(28, 31, 30, 0.06);
+  background: var(--nav-selected);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.shelf-tab:hover:not(.active) {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .text-add {
   display: inline-flex;
+  align-items: center;
+  height: var(--control-h-sm);
   margin: 0.55rem 0.2rem 0.35rem;
-  padding: 0.28rem 0.4rem;
-  border-radius: 6px;
+  padding: 0 0.55rem;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: 0.86rem;
+  font-weight: 500;
 }
 
 .nav-scroll-wrap {
@@ -192,11 +238,6 @@ select:focus-visible {
   flex: 1;
   min-height: 0;
   display: flex;
-}
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
 }
 
 .nav-scroll {
@@ -262,16 +303,17 @@ select:focus-visible {
 
 .sidebar-search {
   width: calc(100% - 1.1rem);
+  height: var(--control-h);
   margin: 0.35rem 0.15rem 0.15rem;
   border: 1px solid transparent;
-  border-radius: 8px;
-  background: rgba(28, 31, 30, 0.04);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
   color: var(--text);
   padding: 0.48rem 0.65rem;
 }
 
 .sidebar-search:focus {
-  border-color: var(--line);
+  border-color: var(--line-strong);
   background: var(--paper);
   outline: none;
 }
@@ -283,6 +325,10 @@ select:focus-visible {
   align-items: center;
 }
 
+.sidebar-actions-row .text-add {
+  margin: 0.2rem 0.1rem;
+}
+
 .notebook-block {
   margin-bottom: 0.15rem;
 }
@@ -292,11 +338,12 @@ select:focus-visible {
   grid-template-columns: 1.2rem minmax(0, 1fr) 1.5rem;
   align-items: center;
   gap: 0.1rem;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
+  min-height: var(--control-h);
 }
 
 .notebook-row.active {
-  background: var(--accent-soft);
+  background: var(--nav-selected);
 }
 
 .expand-btn {
@@ -318,7 +365,7 @@ select:focus-visible {
 
 .notebook-row.active .nav-title,
 .notebook-row.active .nav-count {
-  color: var(--accent);
+  color: var(--text);
 }
 
 .add-in-notebook {
@@ -344,9 +391,10 @@ select:focus-visible {
   align-items: center;
   gap: 0.4rem;
   width: 100%;
+  min-height: var(--control-h-xs);
   padding: 0.28rem 0.35rem;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   text-align: left;
@@ -354,12 +402,12 @@ select:focus-visible {
 }
 
 .nested-note:hover {
-  background: rgba(28, 31, 30, 0.04);
+  background: var(--surface-hover);
 }
 
 .nested-note.active {
-  background: rgba(31, 111, 100, 0.1);
-  color: var(--accent);
+  background: var(--nav-selected);
+  color: var(--text);
 }
 
 .nested-dot {
@@ -385,7 +433,7 @@ select:focus-visible {
 }
 
 .nested-note.active .nested-meta {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .nested-empty {
@@ -397,10 +445,11 @@ select:focus-visible {
 .editor-kind-label {
   display: inline-flex;
   align-items: center;
-  padding: 0.28rem 0.55rem;
-  border-radius: 7px;
+  height: var(--control-h-sm);
+  padding: 0 0.55rem;
+  border-radius: var(--radius-pill);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--k-learning);
   font-size: 0.82rem;
   font-weight: 600;
 }
@@ -423,7 +472,7 @@ select:focus-visible {
 
 .text-add:hover,
 .icon-btn:hover {
-  background: rgba(28, 31, 30, 0.05);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -436,9 +485,12 @@ select:focus-visible {
 }
 
 .icon-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-md);
   color: var(--muted);
   font-size: 1.05rem;
   line-height: 1;
@@ -466,7 +518,7 @@ select:focus-visible {
   position: relative;
   display: flex;
   align-items: stretch;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .nav-row.dragging {
@@ -498,8 +550,8 @@ select:focus-visible {
   width: 18px;
   flex: 0 0 18px;
   padding: 0;
-  border-radius: 6px;
-  color: #b9b7b0;
+  border-radius: var(--radius-xs);
+  color: #b4b4bb;
   cursor: grab;
   touch-action: none;
 }
@@ -525,7 +577,7 @@ select:focus-visible {
 .note-item {
   width: 100%;
   text-align: left;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .nav-item {
@@ -534,18 +586,20 @@ select:focus-visible {
   justify-content: space-between;
   gap: 0.6rem;
   min-width: 0;
+  min-height: var(--control-h);
   padding: 0.42rem 0.45rem 0.42rem 0.15rem;
+  color: var(--text-secondary);
 }
 
 .nav-item:hover,
 .note-item:hover {
-  background: rgba(28, 31, 30, 0.04);
+  background: var(--surface-hover);
 }
 
 .nav-item.active,
 .note-item.active {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--nav-selected);
+  color: var(--text);
 }
 
 .nav-title,
@@ -567,7 +621,7 @@ select:focus-visible {
 }
 
 .nav-item.active .nav-count {
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .collapse-rail {
@@ -591,12 +645,12 @@ select:focus-visible {
   gap: 0.45rem;
   width: 100%;
   padding: 0.45rem 0.1rem;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--muted);
 }
 
 .rail-btn:hover {
-  background: rgba(28, 31, 30, 0.05);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
@@ -662,18 +716,36 @@ select,
 .dialog-field input {
   width: 100%;
   border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--bg);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
   color: var(--text);
   padding: 0.48rem 0.65rem;
+}
+
+.filters input,
+.tags-input,
+select,
+.dialog-field input {
+  height: var(--control-h);
 }
 
 .filters input:focus,
 .tags-input:focus,
 select:focus,
 .dialog-field input:focus {
-  border-color: var(--line);
+  border-color: var(--line-strong);
   background: var(--paper);
+}
+
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 1.9rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%2364646c' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.55rem center;
+  background-size: 16px 16px;
 }
 
 .chip-row {
@@ -687,18 +759,26 @@ select:focus,
 .soft-btn,
 .primary-btn,
 .danger-btn {
-  border-radius: 7px;
-  padding: 0.32rem 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-h);
+  border-radius: var(--radius-md);
+  padding: 0 0.7rem;
   font-size: 0.84rem;
+  font-weight: 500;
 }
 
 .chip {
+  height: var(--control-h-sm);
+  border-radius: var(--radius-pill);
+  padding: 0 0.6rem;
   color: var(--muted);
 }
 
 .chip.active {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--nav-selected);
+  color: var(--text);
 }
 
 .ghost-btn,
@@ -709,14 +789,23 @@ select:focus,
 .ghost-btn:hover,
 .soft-btn:hover,
 .chip:hover {
-  background: rgba(28, 31, 30, 0.05);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .primary-btn {
   background: var(--accent);
-  color: white;
+  color: #ffffff;
   font-weight: 600;
+}
+
+.primary-btn:hover {
+  background: var(--accent-hover);
+}
+
+.primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .danger-btn {
@@ -724,7 +813,7 @@ select:focus,
 }
 
 .danger-btn:hover {
-  background: rgba(163, 59, 50, 0.08);
+  background: var(--danger-soft);
 }
 
 .note-list {
@@ -737,17 +826,38 @@ select:focus,
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.45rem;
+  min-height: var(--control-h);
   padding: 0.42rem 0.5rem;
 }
 
 .kind-pill {
-  font-size: 0.7rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-pill);
+  padding: 0.1rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 500;
   color: var(--muted);
+  background: var(--surface-hover);
+}
+
+.kind-pill.kind-learning {
+  color: var(--k-learning);
+  background: var(--k-learning-soft);
+}
+
+.kind-pill.kind-problem {
+  color: var(--k-problem);
+  background: var(--k-problem-soft);
+}
+
+.kind-pill.kind-general {
+  color: var(--k-general);
+  background: var(--k-general-soft);
 }
 
 .note-item.active .kind-pill,
 .note-item.active .note-item-meta {
-  color: var(--accent);
+  color: inherit;
 }
 
 .empty-hint,
@@ -884,7 +994,7 @@ select:focus,
   font-size: 0.92rem;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .preview-pane {
@@ -912,9 +1022,9 @@ select:focus,
 .markdown pre {
   overflow: auto;
   padding: 0.85rem 1rem;
-  border-radius: 8px;
-  background: #1c2422;
-  color: #e7f3ef;
+  border-radius: var(--radius-md);
+  background: #1e1e24;
+  color: #ededf5;
 }
 
 .markdown code {
@@ -924,8 +1034,8 @@ select:focus,
 
 .markdown :not(pre) > code {
   padding: 0.08rem 0.3rem;
-  border-radius: 4px;
-  background: var(--bg);
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
 }
 
 .markdown table {
@@ -957,13 +1067,13 @@ select:focus,
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgba(28, 31, 30, 0.28);
+  background: rgba(31, 31, 35, 0.3);
 }
 
 .dialog-card {
   width: min(100%, 400px);
   padding: 1.1rem 1.15rem 1rem;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--paper);
   color: var(--text);
   border: 1px solid var(--line);
@@ -1054,7 +1164,7 @@ select:focus,
     position: fixed;
     inset: 0;
     z-index: 15;
-    background: rgba(28, 31, 30, 0.28);
+    background: rgba(31, 31, 35, 0.3);
     opacity: 0;
     pointer-events: none;
   }
