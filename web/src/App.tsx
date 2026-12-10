@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { DOCS } from './content'
-import { buildSeedDatabase } from './seed'
+import { buildSeedDatabase, mergeSeedInto } from './seed'
 import { createId, loadDatabase, nowIso, saveDatabase } from './storage'
 import { KIND_LABEL, type Note, type NoteKind, type Notebook, type NotesDatabase } from './types'
 import './index.css'
@@ -25,16 +25,16 @@ function markdownFileName(href: string): string | null {
 function BrandMark() {
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#071B19" />
+      <rect width="64" height="64" rx="16" fill="#1f6f64" />
       <path
         d="M18 40c8-18 20-24 28-24"
-        stroke="#E8F2A0"
+        stroke="#f4f7f6"
         strokeWidth="4"
         strokeLinecap="round"
         fill="none"
       />
-      <circle cx="22" cy="42" r="5" fill="#3DB8A0" />
-      <circle cx="40" cy="28" r="4" fill="#E8F2A0" />
+      <circle cx="22" cy="42" r="5" fill="#d7efe9" />
+      <circle cx="40" cy="28" r="4" fill="#f4f7f6" />
     </svg>
   )
 }
@@ -68,31 +68,58 @@ export default function App() {
   const [listOpen, setListOpen] = useState(true)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [dialog, setDialog] = useState<DialogState>(null)
+  const [draggingNotebookId, setDraggingNotebookId] = useState<string | null>(null)
+  const [dropIndex, setDropIndex] = useState<number | null>(null)
+  const dropIndexRef = useRef<number | null>(null)
 
   useEffect(() => {
     let cancelled = false
     const existing = loadDatabase()
-    if (existing) {
-      setDb(existing)
-      setNotebookId(existing.notebooks[0]?.id ?? null)
-      const firstNote = existing.notes.find((n) => n.notebookId === existing.notebooks[0]?.id)
+
+    const openDatabase = (
+      data: NotesDatabase,
+      notebookIdToOpen: string | null,
+      noteIdToOpen: string | null,
+    ) => {
+      if (cancelled) return
+      setDb(data)
+      if (notebookIdToOpen) {
+        setNotebookId(notebookIdToOpen)
+        setNoteId(noteIdToOpen)
+        setMode('preview')
+        return
+      }
+      const firstNotebook = data.notebooks[0]?.id ?? null
+      setNotebookId(firstNotebook)
+      const firstNote = data.notes.find((note) => note.notebookId === firstNotebook)
       setNoteId(firstNote?.id ?? null)
-      return
     }
 
-    buildSeedDatabase()
-      .then((seed) => {
-        if (cancelled) return
-        saveDatabase(seed)
-        setDb(seed)
-        setNotebookId(seed.notebooks[0]?.id ?? null)
-        setNoteId(seed.notes[0]?.id ?? null)
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setBootError(error instanceof Error ? error.message : '初始化失败')
-        }
-      })
+    if (existing) {
+      mergeSeedInto(existing)
+        .then((result) => {
+          openDatabase(
+            result.db,
+            result.changed ? result.focusNotebookId : null,
+            result.changed ? result.focusNoteId : null,
+          )
+        })
+        .catch(() => {
+          openDatabase(existing, null, null)
+        })
+    } else {
+      buildSeedDatabase()
+        .then((seed) => {
+          if (cancelled) return
+          saveDatabase(seed)
+          openDatabase(seed, null, null)
+        })
+        .catch((error: unknown) => {
+          if (!cancelled) {
+            setBootError(error instanceof Error ? error.message : '初始化失败')
+          }
+        })
+    }
 
     return () => {
       cancelled = true
@@ -127,6 +154,56 @@ export default function App() {
 
   const updateDb = (updater: (prev: NotesDatabase) => NotesDatabase) => {
     setDb((prev) => (prev ? updater(prev) : prev))
+  }
+
+  const moveNotebook = (id: string, toIndex: number) => {
+    updateDb((prev) => {
+      const from = prev.notebooks.findIndex((item) => item.id === id)
+      if (from < 0 || toIndex < 0 || toIndex > prev.notebooks.length) return prev
+      const next = [...prev.notebooks]
+      const [item] = next.splice(from, 1)
+      const insertAt = Math.max(0, Math.min(toIndex > from ? toIndex - 1 : toIndex, next.length))
+      next.splice(insertAt, 0, item)
+      if (next.every((notebook, index) => notebook.id === prev.notebooks[index]?.id)) return prev
+      return { ...prev, notebooks: next }
+    })
+  }
+
+  const notebookDropIndex = (clientY: number) => {
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-notebook-id]')]
+    for (let index = 0; index < rows.length; index += 1) {
+      const rect = rows[index].getBoundingClientRect()
+      if (clientY < rect.top + rect.height / 2) return index
+    }
+    return rows.length
+  }
+
+  const beginNotebookDrag = (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
+    if (event.button !== 0) return
+    event.currentTarget.focus()
+    event.preventDefault()
+    const startY = event.clientY
+    let dragging = false
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.abs(ev.clientY - startY) < 4) return
+      dragging = true
+      const index = notebookDropIndex(ev.clientY)
+      dropIndexRef.current = index
+      setDraggingNotebookId(id)
+      setDropIndex(index)
+      document.body.classList.add('is-sorting')
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      document.body.classList.remove('is-sorting')
+      if (dragging && dropIndexRef.current !== null) moveNotebook(id, dropIndexRef.current)
+      dropIndexRef.current = null
+      setDraggingNotebookId(null)
+      setDropIndex(null)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
   }
 
   const selectNotebook = (id: string) => {
@@ -304,45 +381,74 @@ export default function App() {
             <div className="brand">
               <div className="brand-mark">
                 <BrandMark />
-                <div>
-                  <p className="brand-kicker">Study & Project Notes</p>
-                  <h1>研迹</h1>
-                </div>
+                <h1>研迹</h1>
               </div>
-              <p className="brand-copy">学习笔记、项目问题、主题资料，都收在本地笔记本里。</p>
-            </div>
-
-            <div className="sidebar-actions">
-              <button type="button" className="primary-btn" onClick={openNewNotebookDialog}>
-                新建笔记本
-              </button>
               <button
                 type="button"
-                className="ghost-btn desktop-collapse-btn"
+                className="icon-btn desktop-collapse-btn"
                 onClick={() => setNotebooksOpen(false)}
+                aria-label="收起笔记本"
               >
-                收起本子
+                ‹
               </button>
             </div>
 
-            <div className="section-label">笔记本</div>
-            <ul className="nav-list">
-              {notebooks.map((nb) => {
+            <button type="button" className="text-add" onClick={openNewNotebookDialog}>
+              + 新建笔记本
+            </button>
+
+            <div className="section-label">拖动排序</div>
+            <ul className="nav-list" aria-label="笔记本">
+              {notebooks.map((nb, index) => {
                 const count = db.notes.filter((n) => n.notebookId === nb.id).length
+                const dropBefore = draggingNotebookId !== null && dropIndex === index
+                const dropAfter =
+                  draggingNotebookId !== null &&
+                  dropIndex === notebooks.length &&
+                  index === notebooks.length - 1
                 return (
-                  <li key={nb.id}>
+                  <li
+                    key={nb.id}
+                    data-notebook-id={nb.id}
+                    className={[
+                      'nav-row',
+                      nb.id === draggingNotebookId ? 'dragging' : '',
+                      dropBefore ? 'drop-before' : '',
+                      dropAfter ? 'drop-after' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <button
+                      type="button"
+                      className="drag-handle"
+                      aria-label={`拖动「${nb.title}」调整顺序`}
+                      title="拖动排序，或用上下方向键"
+                      onPointerDown={(event) => beginNotebookDrag(event, nb.id)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                        event.preventDefault()
+                        const delta = event.key === 'ArrowUp' ? -1 : 1
+                        const current = notebooks.findIndex((item) => item.id === nb.id)
+                        if (current < 0) return
+                        if (delta < 0 && current === 0) return
+                        if (delta > 0 && current === notebooks.length - 1) return
+                        moveNotebook(nb.id, delta < 0 ? current - 1 : current + 2)
+                      }}
+                    >
+                      <span aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       className={`nav-item${nb.id === notebookId ? ' active' : ''}`}
+                      title={nb.description}
                       onClick={() => {
                         selectNotebook(nb.id)
                         setMobileNavOpen(false)
                       }}
                     >
                       <span className="nav-title">{nb.title}</span>
-                      <span className="nav-subtitle">
-                        {count} 篇 · {nb.description}
-                      </span>
+                      <span className="nav-count">{count}</span>
                     </button>
                   </li>
                 )
@@ -385,12 +491,14 @@ export default function App() {
               >
                 本子
               </button>
-              <div>
-                <p className="eyebrow">{activeNotebook?.title ?? '未选择'}</p>
-                <h2>笔记列表</h2>
-              </div>
-              <button type="button" className="ghost-btn" onClick={() => setListOpen(false)}>
-                收起
+              <h2>{activeNotebook?.title ?? '笔记'}</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setListOpen(false)}
+                aria-label="收起列表"
+              >
+                ‹
               </button>
             </div>
 
@@ -412,14 +520,14 @@ export default function App() {
                   </button>
                 ))}
               </div>
-              <div className="chip-row">
-                <button type="button" className="soft-btn" onClick={() => createNote('learning')}>
-                  + 学习笔记
+              <div className="chip-row quiet-actions">
+                <button type="button" className="text-add" onClick={() => createNote('learning')}>
+                  + 学习
                 </button>
-                <button type="button" className="soft-btn" onClick={() => createNote('problem')}>
-                  + 问题记录
+                <button type="button" className="text-add" onClick={() => createNote('problem')}>
+                  + 问题
                 </button>
-                <button type="button" className="soft-btn" onClick={() => createNote('general')}>
+                <button type="button" className="text-add" onClick={() => createNote('general')}>
                   + 随记
                 </button>
               </div>
@@ -440,10 +548,8 @@ export default function App() {
                     <span className="note-item-title">{note.title || '未命名笔记'}</span>
                     <span className="note-item-meta">
                       {new Date(note.updatedAt).toLocaleString('zh-CN', {
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
+                        month: 'numeric',
+                        day: 'numeric',
                       })}
                     </span>
                   </button>

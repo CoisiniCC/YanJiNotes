@@ -5,7 +5,7 @@ export type DocMeta = {
   subtitle: string
 }
 
-export const DOCS: DocMeta[] = [
+export const HAND_EYE_DOCS: DocMeta[] = [
   {
     id: 'overview',
     file: '00-总览.md',
@@ -55,3 +55,56 @@ export const DOCS: DocMeta[] = [
     subtitle: '清单、验收与踩坑',
   },
 ]
+
+export const VISION_DOCS: DocMeta[] = [
+  {
+    id: 'vision-overview',
+    file: 'v00-工业视觉路线总览.md',
+    title: '工业视觉路线总览',
+    subtitle: '从零到工位',
+  },
+  {
+    id: 'vision-s1',
+    file: 'v01-阶段一-最小闭环.md',
+    title: '阶段一 · 最小闭环',
+    subtitle: 'Python 与 OpenCV',
+  },
+  {
+    id: 'vision-s2',
+    file: 'v02-阶段二-成像系统.md',
+    title: '阶段二 · 成像系统',
+    subtitle: '相机、镜头、光源',
+  },
+  {
+    id: 'vision-s3',
+    file: 'v03-阶段三-传统算法.md',
+    title: '阶段三 · 传统算法',
+    subtitle: '阈值、轮廓、匹配',
+  },
+  {
+    id: 'vision-s4',
+    file: 'v04-阶段四-测量定位与标定.md',
+    title: '阶段四 · 测量定位与标定',
+    subtitle: '像素当量与平面引导',
+  },
+  {
+    id: 'vision-s5',
+    file: 'v05-阶段五-深度学习边界.md',
+    title: '阶段五 · 深度学习边界',
+    subtitle: '何时上模型',
+  },
+  {
+    id: 'vision-s6',
+    file: 'v06-阶段六-工业现场.md',
+    title: '阶段六 · 工业现场',
+    subtitle: '节拍、触发、通信',
+  },
+  {
+    id: 'vision-projects',
+    file: 'v07-实战项目与验收.md',
+    title: '实战项目与验收',
+    subtitle: '三条项目与自检',
+  },
+]
+
+export const DOCS: DocMeta[] = [...HAND_EYE_DOCS, ...VISION_DOCS]
