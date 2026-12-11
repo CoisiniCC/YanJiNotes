@@ -93,7 +93,7 @@ textarea {
 }
 
 .app-shell.notebooks-collapsed {
-  grid-template-columns: var(--rail) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .boot-screen {
@@ -130,19 +130,6 @@ textarea {
   border-right: 1px solid var(--line);
 }
 
-.sidebar.collapsed {
-  width: var(--rail);
-  max-width: var(--rail);
-  min-width: 0;
-  padding: 0.45rem 0.2rem;
-  overflow: hidden;
-}
-
-.app-shell.notebooks-collapsed .sidebar {
-  width: var(--rail);
-  max-width: var(--rail);
-}
-
 .brand {
   display: flex;
   align-items: center;
@@ -171,6 +158,23 @@ textarea {
   letter-spacing: 0.01em;
 }
 
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.brand-sub {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .text-add,
 .icon-btn,
 .nav-item,
@@ -180,8 +184,7 @@ textarea {
 .ghost-btn,
 .danger-btn,
 .chip,
-.drag-handle,
-.rail-btn {
+.drag-handle {
   border: 0;
   background: transparent;
   color: inherit;
@@ -442,18 +445,6 @@ textarea {
   font-size: 0.8rem;
 }
 
-.editor-kind-label {
-  display: inline-flex;
-  align-items: center;
-  height: var(--control-h-sm);
-  padding: 0 0.55rem;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--k-learning);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
 .editor-mobile-bar {
   display: none;
   align-items: center;
@@ -622,47 +613,6 @@ textarea {
 
 .nav-item.active .nav-count {
   color: var(--muted);
-}
-
-.collapse-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 100%;
-  min-height: 100vh;
-  padding: 0.55rem 0.15rem;
-}
-
-.collapse-rail.light {
-  background: var(--bg);
-  border-right: 1px solid var(--line);
-}
-
-.rail-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.45rem;
-  width: 100%;
-  padding: 0.45rem 0.1rem;
-  border-radius: var(--radius-md);
-  color: var(--muted);
-}
-
-.rail-btn:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.rail-icon {
-  font-size: 0.85rem;
-  font-weight: 650;
-}
-
-.rail-text {
-  writing-mode: vertical-rl;
-  letter-spacing: 0.08em;
-  font-size: 0.75rem;
 }
 
 .note-list-panel,
@@ -903,7 +853,128 @@ select {
   width: 100%;
   min-width: 0;
   max-height: 100vh;
-  padding: 0.7rem 1.4rem 1.2rem;
+  padding: 0 1.4rem 1.2rem;
+}
+
+.tab-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 0 0 auto;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  margin: 0 -1.4rem;
+  padding: 0.4rem 1.4rem 0;
+}
+
+.sidebar-reopen {
+  align-self: center;
+  margin: 0 0.35rem 0.3rem 0;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 11rem;
+  gap: 0.15rem;
+  padding-left: 0.2rem;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--muted);
+}
+
+.tab:hover {
+  background: var(--surface-hover);
+}
+
+.tab.active {
+  background: var(--paper);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-bottom-color: var(--paper);
+  margin-bottom: -1px;
+}
+
+.tab-open {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 0.3rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.83rem;
+}
+
+.tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-right: 0.3rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tab-close:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.content-path {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.4rem;
+  padding: 0.45rem 0 0.15rem;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.86rem;
+}
+
+.breadcrumb-item {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.breadcrumb-sep {
+  flex: 0 0 auto;
+  color: var(--line-strong);
+}
+
+.breadcrumb-current {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-weight: 550;
 }
 
 .editor-toolbar {
