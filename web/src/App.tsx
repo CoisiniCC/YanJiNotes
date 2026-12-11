@@ -30,6 +30,32 @@ function markdownFileName(href: string): string | null {
   return name
 }
 
+function SidebarToggleIcon({ filled = false }: { filled?: boolean }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.25" />
+      {filled ? (
+        <path
+          d="M4 3.5h2.25v9H4a1.25 1.25 0 0 1-1.25-1.25v-6.5A1.25 1.25 0 0 1 4 3.5z"
+          fill="currentColor"
+          stroke="none"
+        />
+      ) : null}
+      <line x1="6.25" y1="3" x2="6.25" y2="13" />
+    </svg>
+  )
+}
+
 function BrandMark() {
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true">
@@ -136,6 +162,7 @@ export default function App() {
   const [notebooksOpen, setNotebooksOpen] = useState(true)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [expandedIds, setExpandedIds] = useState<string[]>([])
+  const [openTabs, setOpenTabs] = useState<string[]>([])
   const [dialog, setDialog] = useState<DialogState>(null)
   const [activeIndexLetter, setActiveIndexLetter] = useState<string | null>(null)
   const navScrollRef = useRef<HTMLDivElement | null>(null)
@@ -153,6 +180,7 @@ export default function App() {
       setNotebookId(picked.notebookId)
       setNoteId(picked.noteId)
       setExpandedIds(picked.notebookId ? [picked.notebookId] : [])
+      setOpenTabs(picked.noteId ? [picked.noteId] : [])
       setMode('preview')
     }
 
@@ -243,6 +271,39 @@ export default function App() {
     setExpandedIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
   }
 
+  const rememberTab = (id: string | null) => {
+    if (!id) return
+    setOpenTabs((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  }
+
+  const activateTab = (id: string) => {
+    if (!db) return
+    const note = db.notes.find((item) => item.id === id)
+    if (!note) return
+    const notebook = db.notebooks.find((item) => item.id === note.notebookId)
+    if (notebook) {
+      setShelf(notebook.kind)
+      setNotebookId(notebook.id)
+      ensureExpanded(notebook.id)
+    }
+    setNoteId(note.id)
+    setMobileNavOpen(false)
+  }
+
+  const closeTab = (id: string) => {
+    const index = openTabs.indexOf(id)
+    if (index < 0) return
+    const next = openTabs.filter((tabId) => tabId !== id)
+    setOpenTabs(next)
+    if (id !== noteId) return
+    const fallback = next[index] ?? next[index - 1] ?? null
+    if (!fallback) {
+      setNoteId(null)
+      return
+    }
+    activateTab(fallback)
+  }
+
   const toggleExpanded = (id: string) => {
     setExpandedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
@@ -262,13 +323,16 @@ export default function App() {
       noteId &&
       db.notes.some((note) => note.id === noteId && note.notebookId === id)
     if (currentStillVisible) return
-    setNoteId(firstNoteInNotebook(db, id)?.id ?? null)
+    const nextId = firstNoteInNotebook(db, id)?.id ?? null
+    setNoteId(nextId)
+    rememberTab(nextId)
   }
 
   const selectNote = (notebook: Notebook, note: Note) => {
     setShelf(notebook.kind)
     setNotebookId(notebook.id)
     setNoteId(note.id)
+    rememberTab(note.id)
     ensureExpanded(notebook.id)
     setMobileNavOpen(false)
     setMode('preview')
@@ -288,9 +352,11 @@ export default function App() {
       setExpandedIds([])
       return
     }
+    const nextId = firstNoteInNotebook(db, first.id)?.id ?? null
     setNotebookId(first.id)
     setExpandedIds([first.id])
-    setNoteId(firstNoteInNotebook(db, first.id)?.id ?? null)
+    setNoteId(nextId)
+    rememberTab(nextId)
   }
 
   const jumpToLetter = (letter: string) => {
@@ -347,6 +413,7 @@ export default function App() {
     }))
     ensureExpanded(notebookId)
     setNoteId(note.id)
+    rememberTab(note.id)
     setMode('edit')
   }
 
@@ -389,7 +456,9 @@ export default function App() {
     const next = sortNotes(
       db.notes.filter((note) => note.notebookId === currentNotebook && note.id !== currentId),
     )[0]
+    setOpenTabs((prev) => prev.filter((id) => id !== currentId))
     setNoteId(next?.id ?? null)
+    rememberTab(next?.id ?? null)
     setDialog(null)
   }
 
@@ -462,13 +531,16 @@ export default function App() {
 
   return (
     <div className={shellClass}>
-      <aside className={`sidebar${mobileNavOpen ? ' open' : ''}${notebooksOpen ? '' : ' collapsed'}`}>
-        {notebooksOpen ? (
+      {notebooksOpen || mobileNavOpen ? (
+      <aside className={`sidebar${mobileNavOpen ? ' open' : ''}`}>
           <>
             <div className="brand">
               <div className="brand-mark">
                 <BrandMark />
-                <h1>研迹</h1>
+                <div className="brand-text">
+                  <h1>研迹</h1>
+                  <span className="brand-sub">YanJiNotes</span>
+                </div>
               </div>
               <button
                 type="button"
@@ -476,7 +548,7 @@ export default function App() {
                 onClick={() => setNotebooksOpen(false)}
                 aria-label="收起笔记本"
               >
-                ‹
+                <SidebarToggleIcon filled />
               </button>
             </div>
 
@@ -567,6 +639,7 @@ export default function App() {
                                     }))
                                     ensureExpanded(nb.id)
                                     setNoteId(note.id)
+                                    rememberTab(note.id)
                                     setMode('edit')
                                   }}
                                 >
@@ -624,22 +697,8 @@ export default function App() {
               )}
             </div>
           </>
-        ) : (
-          <div className="collapse-rail" aria-label="笔记本栏已收起">
-            <button
-              type="button"
-              className="rail-btn"
-              title="展开笔记本"
-              onClick={() => setNotebooksOpen(true)}
-            >
-              <span className="rail-icon" aria-hidden="true">
-                本
-              </span>
-              <span className="rail-text">展开本子</span>
-            </button>
-          </div>
-        )}
       </aside>
+      ) : null}
 
       <div
         className={`backdrop${mobileNavOpen ? ' show' : ''}`}
@@ -661,6 +720,59 @@ export default function App() {
           <span className="editor-mobile-title">
             {activeNotebook?.title ?? NOTEBOOK_KIND_LABEL[shelf]}
           </span>
+        </div>
+
+        <div className="tab-bar" role="tablist" aria-label="已打开的笔记">
+          {!notebooksOpen && (
+            <button
+              type="button"
+              className="icon-btn desktop-only sidebar-reopen"
+              onClick={() => setNotebooksOpen(true)}
+              aria-label="展开笔记本"
+            >
+              <SidebarToggleIcon />
+            </button>
+          )}
+          {openTabs.map((tabId) => {
+            const note = db.notes.find((item) => item.id === tabId)
+            if (!note) return null
+            const title = note.title || '未命名笔记'
+            return (
+              <div
+                key={tabId}
+                role="tab"
+                aria-selected={tabId === noteId}
+                className={`tab${tabId === noteId ? ' active' : ''}`}
+              >
+                <button type="button" className="tab-open" onClick={() => activateTab(tabId)}>
+                  <span className="tab-title">{title}</span>
+                </button>
+                <button
+                  type="button"
+                  className="tab-close"
+                  aria-label={`关闭「${title}」标签页`}
+                  onClick={() => closeTab(tabId)}
+                >
+                  ×
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <div className="content-path">
+          <nav className="breadcrumb" aria-label="笔记路径">
+            {activeNote ? (
+              <>
+                <span className="breadcrumb-item">{activeNotebook?.title ?? ''}</span>
+                <span className="breadcrumb-sep" aria-hidden="true">
+                  /
+                </span>
+                <span className="breadcrumb-current">{activeNote.title || '未命名笔记'}</span>
+              </>
+            ) : (
+              <span className="breadcrumb-current">{activeNotebook?.title || '研迹'}</span>
+            )}
+          </nav>
         </div>
 
         {!activeNote ? (
@@ -687,16 +799,6 @@ export default function App() {
           <>
             <div className="editor-toolbar">
               <div className="toolbar-left">
-                {!notebooksOpen && (
-                  <button
-                    type="button"
-                    className="soft-btn desktop-only"
-                    onClick={() => setNotebooksOpen(true)}
-                  >
-                    展开本子
-                  </button>
-                )}
-                <span className="editor-kind-label">{NOTEBOOK_KIND_LABEL[shelf]}</span>
                 <input
                   className="tags-input"
                   value={activeNote.tags.join(', ')}
